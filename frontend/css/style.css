@@ -183,11 +183,20 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0 0 1.1rem; width: 10
 .block { position: relative; scroll-margin: 90px 0 220px; border-radius: 6px; }
 .line { padding: .3em .5em; margin: 0 -.5em .35em; cursor: pointer; line-height: 1.35; }
 .line.on, .bar.on { background: var(--now); }
-.w { display: inline-flex; flex-direction: column; justify-content: flex-end; vertical-align: bottom; margin-right: .32em; }
+.line { display: flex; flex-wrap: wrap; row-gap: .5em; }
+/* Satu birama di baris lirik, satu kolom per ketukan. Garis tegak menandai ketukan pertama. */
+.lb { display: grid; grid-auto-columns: minmax(var(--beat, 2.7em), auto); grid-template-rows: minmax(1.5em, auto) auto auto; column-gap: 5px; align-content: start; padding: 0 5px 0 7px; border-left: 2px solid transparent; }
+.lb.down { border-color: var(--line); }
+.lb .c { grid-row: 1; white-space: nowrap; }
+.lb i { grid-row: 2; height: 4px; margin: .1em 0 .25em; background: var(--line); }
+.lb i.on { background: var(--ink); }
+.lb .ws { grid-row: 3; white-space: nowrap; }
+.lb .ch.same:not(.on) { opacity: .5; font-weight: 700; }
+.w { display: inline-flex; flex-direction: column; vertical-align: top; margin-right: .32em; }
 .jp .w { margin-right: .12em; }
-.w .c { display: flex; gap: .45em; min-height: 1.4em; }
 .w .r { font-size: .72em; color: var(--ink-2); padding-right: .3em; }
-.no-chords .w .c { display: none; }
+.no-chords .lb { display: contents; }
+.no-chords .lb .c, .no-chords .lb i { display: none; }
 .ch { padding: 0; border: 0; background: none; color: var(--chord); font-weight: 900; font-size: 1em; line-height: 1.4; white-space: nowrap; border-radius: 3px; }
 .ch:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ch.on { background: var(--field); color: var(--on-field); box-shadow: 0 0 0 4px var(--field); }
@@ -372,7 +381,7 @@ dialog.wide { width: min(940px, 100vw - 2rem); }
   .song-row .key { display: none; }
   .top nav .cta { padding-inline: .8rem; margin-right: .1rem; }
   .tools { grid-template-columns: 1fr; }
-  .sheet { font-size: calc(1.04rem * var(--size)); padding: .2rem 0; }
+  .sheet { font-size: calc(1.04rem * var(--size)); padding: .2rem 0; --beat: 1.65em; }
   .bars.dense { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bars.dense .bar:nth-child(2n) { border-right: 2px solid var(--line); }
   .bar { padding-inline: .35em; }

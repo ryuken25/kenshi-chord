@@ -283,7 +283,7 @@
     $("lyr-guess").hidden = true;
     try {
       if (chosen) {
-        const done = await detect.fitLyrics(song.y, chosen.found.synced, progress, stop.signal);
+        const done = await detect.fitLyrics(song.y, chosen.found, progress, stop.signal);
         if (mine !== turn || lyric !== chosen) return;
         if (done) { chosen.timing = done.times; chosen.shift = 0; }
         tell(done ? "Liriknya sudah pas dengan lagumu, sampai ke tiap katanya." : "Vokalnya kurang jelas. Liriknya tetap dipakai, dan bisa kamu paskan di halaman lagunya.");

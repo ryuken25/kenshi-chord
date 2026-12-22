@@ -295,7 +295,7 @@
     try {
       const y = await window.KC.detect.decode(await file.arrayBuffer());
       if (Math.abs(y.length / 22050 - song.analysis.duration) > 1.5) { tell("Panjang file ini beda dengan lagunya. Pilih file yang sama dengan waktu menyimpan."); return; }
-      const done = await window.KC.detect.fitLyrics(y, current.synced, (...at) => tell(window.KC.detect.listening(...at)), stop.signal);
+      const done = await window.KC.detect.fitLyrics(y, current, (...at) => tell(window.KC.detect.listening(...at)), stop.signal);
       if (!done) { tell("Vokalnya kurang jelas untuk dicocokkan. Coba paskan sendiri."); return; }
       await saveTiming(done.times);
       $("lyrics").close();
@@ -487,7 +487,7 @@
     box.className = "sheet" + (japanese ? " jp" : "") + (prefs.chords ? "" : " no-chords");
     box.replaceChildren(...model.blocks.map((b) => (b.type === "bars" ? drawBars(b) : drawLine(b))));
     closeCard();
-    marks.chords.sort((a, b) => a.start - b.start);
+    for (const k of ["chords", "beats", "words"]) marks[k].sort((a, b) => a.start - b.start);
     active = { block: -2, bar: -2, beat: -2, word: -2, chord: -2 };
     shapes();
     $("now").dataset.key = "";
@@ -527,25 +527,37 @@
     return el;
   }
 
+  /** Baris lirik per birama. Chord di ketukan tempatnya berganti, garis ketukan, lalu kata yang mulai di situ. */
   function drawLine(block) {
     const el = h("div", { class: "block line", "data-t": block.start });
-    for (let i = 0; i <= block.words.length; i++) {
-      const w = block.words[i];
-      const seen = [];
-      const here = block.chords.filter((c) => c.word === i).map((c) => {
-        const n = shown(c.name);
-        if (!n || seen[seen.length - 1] === n) return null;
-        seen.push(n);
-        return chordEl(c.name, c.start);
-      }).filter(Boolean);
-      if (!w && !here.length) continue;
-      const only = prefs.romaji === "only" && w && w.r;
-      const span = h("span", { class: "w" },
-        h("span", { class: "c" }, ...here),
-        h("span", { class: "t" }, w ? (only ? w.r : w.w) : "\u00a0"),
-        japanese && prefs.romaji === "both" ? h("span", { class: "r" }, (w && w.r) || "\u00a0") : null);
-      if (w) marks.words.push({ start: w.start, end: block.end, el: span });
-      el.append(span);
+    let last;
+    for (const bar of block.bars) {
+      const box = h("div", { class: "lb" + (bar.beats[0].down ? " down" : "") });
+      const at = (k, n = 1) => `grid-column: ${k + 1} / span ${n}`;
+      bar.beats.forEach((beat, k) => {
+        const n = shown(beat.name);
+        const c = n && n !== last && chordEl(beat.name, beat.time);
+        // Chord yang masih berlanjut dari baris sebelumnya ditulis pudar
+        if (c && last === undefined && !beat.change) c.classList.add("same");
+        last = n;
+        box.append(h("span", { class: "c", style: at(k) }, c || null));
+        if (beat.time !== null) {
+          const tick = h("i", { style: at(k), "aria-hidden": "true" });
+          marks.beats.push({ start: beat.time, el: tick });
+          box.append(tick);
+        }
+        if (!beat.words.length) return;
+        let to = k + 1;
+        while (to < bar.beats.length && !bar.beats[to].words.length) to++;
+        box.append(h("span", { class: "ws", style: at(k, to - k) }, ...beat.words.map((w) => {
+          const span = h("span", { class: "w" },
+            h("span", { class: "t" }, prefs.romaji === "only" && w.r ? w.r : w.w),
+            japanese && prefs.romaji === "both" ? h("span", { class: "r" }, w.r || "\u00a0") : null);
+          marks.words.push({ start: w.start, end: block.end, el: span });
+          return span;
+        })));
+      });
+      el.append(box);
     }
     marks.blocks.push({ start: block.start, end: block.end, el, line: true });
     return el;

@@ -159,10 +159,12 @@
    * misalnya kalau videonya punya adegan tambahan.
    * @param {Array<{t, text}>} lrc semua baris, termasuk yang kosong
    * @param {Array<{w, t, end}>} heard
+   * @param {number} [made] panjang versi yang dipakai saat liriknya diberi waktu
    * @returns {null | { times: number[][], match: number }} times[i] = [mulai baris, mulai tiap potongan...]
    */
-  function fit(lrc, heard, duration) {
+  function fit(lrc, heard, duration, made) {
     const STEP = 0.25;
+    const same = made && Math.abs(made - duration) <= 4;
     const lines = lrc.map((l, i) => {
       const ps = pieces(l.text || "");
       const next = i + 1 < lrc.length ? lrc[i + 1].t : l.t + 5;
@@ -176,6 +178,8 @@
     }
     // Dua potongan berurutan jauh lebih jarang cocok kebetulan daripada satu
     const pairs = (list) => list.slice(1).map((x, i) => ({ k: list[i].p + " " + x.p, t: list[i].t }));
+    // Dua huruf Jepang atau Korea tidak seunik dua kata
+    const worth = (k) => (CJK.test(k) ? 0.4 : 1);
     const where = new Map();
     for (const x of pairs(got)) where.set(x.k, [...(where.get(x.k) || []), x.t]);
 
@@ -187,22 +191,27 @@
         const at = where.get(x.k) || [];
         for (const t of at) {
           const c = Math.round((t - x.t) / STEP) - low;
-          for (let d = -3; d <= 3; d++) if (c + d >= 0 && c + d < size) v[c + d] += (1 - Math.abs(d) / 4) / Math.sqrt(at.length);
+          for (let d = -3; d <= 3; d++) if (c + d >= 0 && c + d < size) v[c + d] += (worth(x.k) * (1 - Math.abs(d) / 4)) / Math.sqrt(at.length);
         }
       }
+      // Panjang lagunya sama dengan versi liriknya, jadi selisihnya hampir pasti kecil
+      if (same) for (let d = -4; d <= 4; d++) if (d - low < size) v[d - low] += 0.5;
       return v;
     });
 
-    // Jalur selisih terbaik dari baris pertama sampai terakhir, pindah selisih ada ongkosnya
+    // Jalur selisih terbaik dari baris pertama sampai terakhir. Pindah selisih ada ongkosnya, dan
+    // baris berikutnya tidak boleh jatuh sebelum baris ini, supaya reff yang berulang tidak tertukar.
     const MOVE = 4;
     let best = new Float32Array(size);
     const from = [];
     lines.forEach((l, i) => {
-      let top = 0;
-      for (let c = 1; c < size; c++) if (best[c] > best[top]) top = c;
+      const slack = i ? Math.floor(((l.t - lines[i - 1].t) * 0.7) / STEP) : 0;
       const back = new Int32Array(size);
       const next = new Float32Array(size);
+      let top = 0;     // selisih terbaik di antara yang masih boleh, yaitu sampai c + slack
+      let seen = 0;
       for (let c = 0; c < size; c++) {
+        for (; seen <= Math.min(size - 1, c + slack); seen++) if (best[seen] > best[top]) top = seen;
         const jump = i && best[top] - MOVE > best[c];
         back[c] = jump ? top : c;
         const t = l.t + (c + low) * STEP;
@@ -223,30 +232,34 @@
     lines.forEach((l, i) => {
       let after = -Infinity;
       all += l.ps.length;
-      for (const x of l.ps) {
+      l.ps.forEach((x, k) => {
         const want = x.t + shift[i];
         let pick = null;
         for (const g of got) {
           if (g.t <= after || Math.abs(g.t - want) > 1.6 || likeness(g.p, x.p) < 0.75) continue;
           if (!pick || Math.abs(g.t - want) < Math.abs(pick.t - want)) pick = g;
         }
-        if (pick) { x.at = pick.t; after = pick.t; hits++; gaps.push({ i, d: pick.t - x.t }); }
-      }
+        if (pick) { x.at = pick.t; after = pick.t; hits++; gaps.push({ i, k, d: pick.t - x.t }); }
+      });
     });
     const match = all ? hits / all : 0;
     if (hits < 6 || match < 0.15) return null;
 
     let last = 0;
     const times = lines.map((l, i) => {
-      // Awal kata pertama paling bisa dipercaya, lalu selisih rata-rata baris di sekitarnya
-      const near = gaps.filter((g) => Math.abs(g.i - i) <= 3 && Math.abs(shift[g.i] - shift[i]) < 0.6).map((g) => g.d).sort((a, b) => a - b);
+      // Selisih tengah dari bagian yang sama lebih stabil daripada satu kata yang terdengar
+      // Tempo menyanyi hanya kira-kira, jadi dua potongan pertama tiap baris yang didahulukan
+      const part = gaps.filter((g) => Math.abs(g.i - i) <= 12 && Math.abs(shift[g.i] - shift[i]) < 0.6);
+      const early = part.filter((g) => g.k < 2);
+      const near = (early.length >= 4 ? early : part).map((g) => g.d).sort((a, b) => a - b);
       const mid = near.length >= 4 ? near[near.length >> 1] : shift[i];
       let start = l.t + mid;
-      if (l.ps.length && l.ps[0].at !== undefined && Math.abs(l.ps[0].at - start) < 1) start = l.ps[0].at;
+      const known = l.ps.filter((x) => x.at !== undefined).length;
+      const clear = known >= 2 && known >= l.ps.length * 0.3;
+      if (clear && l.ps[0].at !== undefined && Math.abs(l.ps[0].at - start) < 0.6) start = l.ps[0].at;
       start = Math.min(duration - 0.1, Math.max(last, start, 0));
       last = start;
-      const known = l.ps.filter((x) => x.at !== undefined).length;
-      if (known < 2 || known < l.ps.length * 0.3) return [round(start)];
+      if (!clear) return [round(start)];
       const at = l.ps.map((x, k) => (k ? x.at : start));
       for (let k = 1; k < at.length; k++) {
         if (at[k] !== undefined) { at[k] = Math.max(at[k], at[k - 1]); continue; }

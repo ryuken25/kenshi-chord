@@ -27,7 +27,7 @@
       const beats = [];
       for (let b = from; b < to; b++) {
         const now = chords.find((c) => c.beat <= b && b < beatAfter(c));
-        beats.push({ time: time(b), name: now ? now.name : "N", change: !!now && (now.beat === b || b === from) });
+        beats.push({ index: b, time: time(b), name: now ? now.name : "N", change: !!now && now.beat === b });
       }
       return { index: i, start: time(from), end: time(to), beats };
     });
@@ -68,7 +68,8 @@
   /**
    * @param {object} analysis
    * @param {Array<{t, text, end?, words?: [{w, r, t?}]}>} lines lirik bertanda waktu
-   * @returns {Array} blok { type: "bars", bars } atau { type: "line", start, end, words, chords }
+   * @returns blok { type: "bars", bars } atau { type: "line", start, end, words, bars }.
+   * Tiap ketukan hanya ada di satu blok. Ketukan di baris lirik membawa kata yang mulai di situ.
    */
   function build(analysis, lines) {
     const { chords, bars } = expand(analysis);
@@ -98,7 +99,8 @@
       cursor = Math.min(end, following);
     });
     addGap(cursor, analysis.duration);
-    return { chords, bars, blocks };
+    shareBeats();
+    return { chords, bars, blocks: blocks.filter((b) => b.type === "line" || b.bars.length) };
 
     function nextBar(t) {
       const b = bars.find((x) => x.start >= t - 0.05);
@@ -119,17 +121,42 @@
         w.start = w.t !== undefined ? w.t : t;
         t = w.start + weight(w) * pace;
       }
-      const placed = [];
-      for (const c of chords) {
-        if (c.end <= row.start + 0.3 || c.start >= end - 0.3 || c.name === "N") continue;
-        const at = Math.max(c.start, row.start);
-        // Chord menempel ke kata yang mulai paling dekat dengan pergantian chord
-        let word = 0;
-        row.words.forEach((w, k) => { if (Math.abs(w.start - at) < Math.abs(row.words[word].start - at)) word = k; });
-        const lastEnd = row.sing + 0.4;
-        placed.push({ name: c.name, start: c.start, word: at > lastEnd ? row.words.length : word });
-      }
-      blocks.push({ type: "line", start: row.start, end, words: row.words, chords: placed });
+      blocks.push({ type: "line", start: row.start, end, words: row.words });
+    }
+
+    /** Bagi ketukan ke blok-bloknya. Baris mulai di ketukan terdekat, karena orang sering masuk sedikit lebih awal. */
+    function shareBeats() {
+      const times = analysis.beats;
+      const marks = times.map((start) => ({ start }));
+      const near = (t) => {
+        const i = Math.max(0, locate(marks, t));
+        return i + 1 < times.length && times[i + 1] - t < t - times[i] ? i + 1 : i;
+      };
+      const cut = (from, to) => bars
+        .map((bar) => ({ ...bar, beats: bar.beats.filter((x) => x.index >= from && x.index < to).map((x) => ({ ...x, down: x === bar.beats[0] })) }))
+        .filter((bar) => bar.beats.length)
+        .map((bar) => ({ ...bar, start: bar.beats[0].time, end: Math.min(bar.end, bar.beats[bar.beats.length - 1].index + 1 < times.length ? times[bar.beats[bar.beats.length - 1].index + 1] : analysis.duration) }));
+      let used = 0;
+      blocks.forEach((block, k) => {
+        const next = blocks[k + 1];
+        const until = next ? near(next.start) : times.length;
+        if (block.type === "bars") {
+          const last = block.bars[block.bars.length - 1].beats;
+          const to = Math.min(until, last[last.length - 1].index + 1);
+          block.bars = cut(Math.max(used, block.bars[0].beats[0].index), to);
+          used = Math.max(used, to);
+          return;
+        }
+        const from = Math.max(used, near(block.start));
+        const to = Math.max(from, Math.min(until, block.end >= analysis.duration ? times.length : near(block.end)));
+        block.bars = cut(from, to);
+        used = to;
+        // Dua baris bisa jatuh di ketukan yang sama. Katanya tetap tampil, tanpa garis ketukan.
+        const cells = block.bars.flatMap((bar) => bar.beats);
+        if (!cells.length) { block.bars = [{ start: block.start, end: block.end, beats: [{ time: null, name: "N", words: block.words }] }]; return; }
+        for (const c of cells) c.words = [];
+        for (const w of block.words) cells[Math.min(cells.length - 1, Math.max(0, near(w.start) - from))].words.push(w);
+      });
     }
   }
 

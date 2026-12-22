@@ -248,11 +248,11 @@
    * Cocokkan lirik LRCLIB dengan suara lagunya.
    * @returns {Promise<null | { times, match }>} null kalau vokalnya tidak cukup jelas
    */
-  async function fitLyrics(y, synced, onProgress, signal) {
+  async function fitLyrics(y, { synced, made }, onProgress, signal) {
     const { align, sheet } = window.KC;
     const lrc = sheet.parseLrc(synced);
     const heard = await transcribe(y, align.language(lrc.map((l) => l.text).join(" ")), onProgress, signal);
-    return align.fit(lrc, heard, y.length / SR);
+    return align.fit(lrc, heard, y.length / SR, made);
   }
 
   /** Kalimat kemajuan transcribe() untuk ditampilkan. */

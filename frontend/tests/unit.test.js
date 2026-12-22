@@ -56,7 +56,12 @@ test("lirik dipasangkan dengan chord yang sedang berbunyi", () => {
   assert.equal(lines.length, 3);
   const { blocks } = sheet.build(sample(), lines);
   const rows = blocks.filter((b) => b.type === "line");
-  assert.deepEqual(rows.map((r) => r.chords.map((c) => c.name)), [["A"], ["F#m7b5"]]);
+  const beats = (r) => r.bars.flatMap((b) => b.beats);
+  assert.deepEqual(rows.map((r) => [...new Set(beats(r).map((b) => b.name))]), [["A"], ["F#m7b5"]]);
+  assert.deepEqual(rows.map((r) => beats(r).flatMap((b) => b.words.map((w) => w.w)).join(" ")), ["satu dua tiga empat", "lima enam"]);
+  // Tiap ketukan tampil tepat sekali, urut
+  const all = blocks.flatMap((b) => b.bars.flatMap((x) => x.beats.map((y) => y.index)));
+  assert.deepEqual(all, [...new Set(all)].sort((x, y) => x - y));
   assert.equal(blocks[0].type, "bars");
   assert.equal(sheet.locate(rows, 3), -1);
   assert.equal(sheet.locate(rows, 9), 1);
@@ -200,6 +205,20 @@ test("lirik versi lain digeser mengikuti kata yang terdengar", () => {
   assert.equal(align.fit(lrc, [{ w: "halo dunia", t: 3, end: 4 }], 120), null);
   assert.doesNotThrow(() => v.lyricTiming(times));
   assert.throws(() => v.lyricTiming([[5], [3]]));
+});
+
+test("reff yang berulang tidak tertukar saat sebagian lagu tidak terdengar", () => {
+  const verse = ["lampu kota mulai menyala", "kita jalan tanpa tujuan", "angin malam ikut bernyanyi"];
+  const chorus = ["i gotta run", "break up the way", "i am in my dream", "do not make me cry"];
+  const text = [...verse, ...chorus, ...chorus, ...verse, ...chorus, ...chorus, ...verse, ...chorus, ...chorus];
+  const lrc = text.map((x, i) => ({ t: 10 + i * 3, text: x }));
+  // Hanya reff pertama, sebagian reff kedua, dan sebagian reff terakhir yang terdengar
+  const clear = (i) => (i >= 3 && i <= 10) || (i >= 18 && i <= 21) || i >= 29;
+  const at = (shift) => lrc.flatMap((l, i) => (clear(i) ? l.text.split(" ").map((w, k) => ({ w, t: l.t + shift + k * 0.45, end: l.t + shift + 0.4 + k * 0.45 })) : []));
+  for (const shift of [0, 0.4, 26.3]) {
+    const { times } = align.fit(lrc, at(shift), 120 + shift, 118);
+    times.forEach((row, i) => assert.ok(Math.abs(row[0] - lrc[i].t - shift) < 0.5, `geser ${shift}, baris ${i} mulai ${row[0]}`));
+  }
 });
 
 test("asal versi lirik dikenali dari tanda waktu yang disalin", () => {
