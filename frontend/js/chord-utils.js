@@ -1,116 +1,96 @@
 /* =================================================================
    KENSHICHORD — CHORD UTILS
-   Transposer, parser
+   Urai, transpose, sederhanakan, dan tulis nama chord.
+   Bisa dipakai di browser (window.KC.chord) dan di Node (tes).
    ================================================================= */
 
-(function () {
+(function (root, factory) {
+  "use strict";
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else { root.KC = root.KC || {}; root.KC.chord = api; }
+})(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
   const SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  const FLAT  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  const FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
-  /** Parse chord name → {root, modifier, bass?} */
-  function parseChord(name) {
-    if (!name) return null;
-    const str = String(name).trim();
-    if (str === "N" || str === "—" || str === "-") return { kind: "none" };
+  /** Nada penyusun tiap jenis chord, dalam semitone dari nada dasar. */
+  const TONES = {
+    "": [0, 4, 7], m: [0, 3, 7], dim: [0, 3, 6], aug: [0, 4, 8],
+    m6: [0, 3, 7, 9], 6: [0, 4, 7, 9], m7: [0, 3, 7, 10], mM7: [0, 3, 7, 11],
+    maj7: [0, 4, 7, 11], 7: [0, 4, 7, 10], dim7: [0, 3, 6, 9], m7b5: [0, 3, 6, 10],
+    sus2: [0, 2, 7], sus4: [0, 5, 7]
+  };
 
-    // Slash chord: G/B, F#m/A#, C7/G
-    const slash = str.split("/");
-    const main = slash[0];
-    const bass = slash[1] || null;
+  const SIMPLE = {
+    m6: "m", 6: "", m7: "m", mM7: "m", maj7: "", 7: "", dim7: "dim", m7b5: "dim", sus2: "", sus4: "", aug: ""
+  };
 
-    // Root (C, C#, Db, D, ...)
-    const m = main.match(/^([A-Ga-g])([#♯b♭]?)(.*)$/);
-    if (!m) return { kind: "raw", raw: str };
+  const mod12 = (n) => ((n % 12) + 12) % 12;
 
-    const rootLetter = m[1].toUpperCase();
-    let accidental = m[2].replace("♯","#").replace("♭","b");
-    const modifier = m[3] || "";
-
-    return { kind: "parsed", root: rootLetter + accidental, modifier, bass, raw: str };
-  }
-
-  /** Get semitone index of a note (uses sharp) */
   function noteToIdx(note) {
-    const map = { "C":0,"C#":1,"Db":1,"D":2,"D#":3,"Eb":3,"E":4,"F":5,"F#":6,"Gb":6,"G":7,"G#":8,"Ab":8,"A":9,"A#":10,"Bb":10,"B":11 };
-    return map[note] ?? null;
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[note[0]];
+    return mod12(base + (note[1] === "#" ? 1 : note[1] === "b" ? -1 : 0));
   }
 
-  /** Idx → preferred name (sharp by default, with b preference) */
-  function idxToNote(idx, preferFlat = false) {
-    const arr = preferFlat ? FLAT : SHARP;
-    return arr[((idx % 12) + 12) % 12];
+  /** "F#m7" → { root: 6, quality: "m7" }. "N" dan yang tidak dikenal → null. */
+  function parse(name) {
+    const m = /^([A-G][#b]?)(.*)$/.exec(name || "");
+    if (!m || !(m[2] in TONES)) return null;
+    return { root: noteToIdx(m[1]), quality: m[2] };
   }
 
-  /** Transpose a single chord name by N semitones */
-  function transposeChord(name, semitones, preferFlat = false) {
-    const p = parseChord(name);
-    if (!p) return name;
-    if (p.kind === "none") return name;
-    if (p.kind === "raw") return name;
-
-    const rIdx = noteToIdx(p.root);
-    if (rIdx === null) return name;
-    const newRoot = idxToNote(rIdx + semitones, preferFlat);
-    let out = newRoot + p.modifier;
-    if (p.bass) {
-      const bIdx = noteToIdx(p.bass);
-      if (bIdx !== null) out += "/" + idxToNote(bIdx + semitones, preferFlat);
-    }
-    return out;
+  /** Lagu di nada mol ditulis dengan mol supaya enak dibaca (Bb, bukan A#). */
+  function usesFlats(key, shift = 0) {
+    const [tonic, mode] = String(key || "C major").split(" ");
+    const major = mod12(noteToIdx(tonic) + (mode === "minor" ? 3 : 0) + shift);
+    return [1, 3, 5, 8, 10].includes(major);
   }
 
-  /** Transpose all chord labels in a render_json (in place safe) */
-  function transposeRender(song, semitones) {
-    if (!semitones) return song;
-    const out = JSON.parse(JSON.stringify(song));
-    // Section chord labels in bars
-    if (out.bars) {
-      out.bars.forEach(b => (b.chords || []).forEach(c => { c.chord = transposeChord(c.chord, semitones); }));
-    }
-    if (out.lines) {
-      out.lines.forEach(l => (l.chords || []).forEach(c => { c.chord = transposeChord(c.chord, semitones); }));
-    }
-    if (out.meta) {
-      // If key is known, also shift key
-      const kp = parseChord(out.meta.key);
-      if (kp && kp.kind === "parsed") {
-        const rIdx = noteToIdx(kp.root);
-        const newRoot = idxToNote(rIdx + semitones);
-        out.meta.key = newRoot + " " + (kp.modifier || "").replace("m","minor") + (kp.modifier ? "" : "major");
-        out.meta.key = out.meta.key.replace("major major","major").replace("minor major","minor");
+  const noteName = (idx, flats) => (flats ? FLAT : SHARP)[mod12(idx)];
+
+  /** Terapkan transpose dan mode sederhana. Hasilnya nama chord biasa. */
+  function display(name, { shift = 0, simple = false, flats = false } = {}) {
+    const c = parse(name);
+    if (!c) return null;
+    const q = simple && c.quality in SIMPLE ? SIMPLE[c.quality] : c.quality;
+    return noteName(c.root + shift, flats) + q;
+  }
+
+  /** Tulisan untuk layar: F♯m7♭5. */
+  const pretty = (name) => String(name).replace(/^([A-G])#/, "$1♯").replace(/^([A-G])b/, "$1♭").replace("7b5", "7♭5");
+
+  function keyName(key, shift = 0) {
+    const [tonic, mode] = String(key).split(" ");
+    const n = pretty(noteName(noteToIdx(tonic) + shift, usesFlats(key, shift)));
+    return mode === "minor" ? n + " minor" : n + " mayor";
+  }
+
+  const OPEN = new Set(["C", "D", "E", "G", "A", "Am", "Em", "Dm"]);
+  const OPEN7 = new Set(["C7", "D7", "E7", "G7", "A7", "B7", "Am7", "Em7", "Dm7", "Cmaj7", "Dmaj7", "Fmaj7", "Amaj7", "Gmaj7", "Asus2", "Asus4", "Dsus2", "Dsus4", "Esus4"]);
+
+  /**
+   * Capo yang membuat paling banyak chord jadi bentuk terbuka.
+   * @param {Array<[string, number]>} weighted nama chord dan lamanya
+   */
+  function suggestCapo(weighted, shift = 0, simple = false) {
+    let best = { capo: 0, score: -Infinity };
+    for (let capo = 0; capo <= 7; capo++) {
+      let open = 0;
+      let total = 0;
+      for (const [name, w] of weighted) {
+        const d = display(name, { shift: shift - capo, simple });
+        if (!d) continue;
+        total += w;
+        if (OPEN.has(d) || OPEN7.has(d)) open += w;
       }
+      // Capo tinggi sedikit dihukum, jadi hanya dipilih kalau benar-benar lebih mudah
+      const score = (total ? open / total : 0) - capo * 0.02;
+      if (score > best.score + 1e-9) best = { capo, score };
     }
-    return out;
+    return best.capo;
   }
 
-  /** Format a key string nicely: "Am" → "A minor" */
-  function keyToDisplay(key) {
-    if (!key) return "—";
-    const p = parseChord(key);
-    if (!p || p.kind !== "parsed") return key;
-    if (p.modifier.startsWith("m") && !p.modifier.startsWith("maj")) return p.root + " minor";
-    return p.root + " major";
-  }
-
-  /** Unique chord names used in a song (in order) */
-  function uniqueChords(song) {
-    const set = new Set();
-    (song.lines || []).forEach(l => (l.chords || []).forEach(c => set.add(c.chord)));
-    (song.bars || []).forEach(b => (b.chords || []).forEach(c => set.add(c.chord)));
-    return Array.from(set);
-  }
-
-  /** Generate a "Capo N → X" suggestion from original key + capo */
-  function capoHint(key, capo) {
-    if (!capo) return null;
-    const p = parseChord(key);
-    if (!p || p.kind !== "parsed") return null;
-    const shape = transposeChord(key, -capo);
-    return `Capo ${capo} → main pakai shape ${shape}`;
-  }
-
-  window.KC = window.KC || {};
-  Object.assign(window.KC, { parseChord, transposeChord, transposeRender, keyToDisplay, uniqueChords, capoHint, noteToIdx, idxToNote });
-})();
+  return { SHARP, FLAT, TONES, mod12, noteToIdx, parse, usesFlats, noteName, display, pretty, keyName, suggestCapo };
+});

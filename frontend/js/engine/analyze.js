@@ -1,0 +1,369 @@
+/* =================================================================
+   KENSHICHORD — ENGINE / ANALYZE
+   Audio mono 22.05 kHz → { bpm, key, time_sig, beats, downbeats, chords }.
+   Model chord: BTC-ISMIR19 (170 label). Model ketukan: Beat This! small.
+   Tidak menyentuh DOM, jadi bisa jalan di Web Worker dan di Node.
+   ================================================================= */
+
+(function (root) {
+  "use strict";
+
+  const dsp = typeof module !== "undefined" && module.exports ? require("./dsp.js") : root.KCDsp;
+
+  const ANALYSIS_VERSION = 1;
+
+  /* ====================== LABEL ====================== */
+  const QUALITIES = ["m", "", "dim", "aug", "m6", "6", "m7", "mM7", "maj7", "7", "dim7", "m7b5", "sus2", "sus4"];
+  const LABELS = 170;
+  const LABEL_X = 168;        // "ada bunyi tapi bukan chord yang dikenal"
+  const LABEL_N = 169;        // "tidak ada chord"
+  const SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const FLAT  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  const FLAT_KEYS = new Set(["F", "Bb", "Eb", "Ab", "Db", "Dm", "Gm", "Cm", "Fm", "Bbm", "Ebm"]);
+
+  // Rata-rata dan simpangan fitur dari checkpoint btc_model_large_voca.pt
+  const BTC = { mean: -2.2279878897355596, std: 1.7191329394436938, steps: 108, bins: 144 };
+  const BEAT = { chunk: 1000, border: 6 };
+
+  // Biaya pindah chord antar ketukan. Lebih murah di ketukan pertama bar.
+  const SWITCH_COST = 4;
+  const SWITCH_COST_DOWNBEAT = 2;
+
+  function chordName(label, preferFlat) {
+    if (label >= LABEL_X) return "N";
+    const names = preferFlat ? FLAT : SHARP;
+    return names[Math.floor(label / 14)] + QUALITIES[label % 14];
+  }
+
+  /* ====================== KETUKAN ====================== */
+  async function runBeats(y, exec, onStep) {
+    const { data, frames } = await exec("mel", {});
+    const mels = dsp.MEL.mels;
+    const { chunk, border } = BEAT;
+    const starts = [];
+    for (let s = -border; s < frames - border; s += chunk - 2 * border) starts.push(s);
+    if (frames > chunk - 2 * border) starts[starts.length - 1] = frames - (chunk - border);
+    let done = 0;
+    const parts = await Promise.all(starts.map(async (s) => {
+      const input = new Float32Array(chunk * mels);
+      const a = Math.max(0, s);
+      const b = Math.min(frames, s + chunk);
+      input.set(data.subarray(a * mels, b * mels), (a - s) * mels);
+      const out = await exec("beat", { input });
+      onStep(++done / starts.length);
+      return out;
+    }));
+    const beat = new Float32Array(frames).fill(-1000);
+    const down = new Float32Array(frames).fill(-1000);
+    // Dari belakang ke depan, supaya potongan awal yang menang di daerah tumpang tindih
+    for (let c = starts.length - 1; c >= 0; c--) {
+      for (let i = border; i < chunk - border; i++) {
+        const f = starts[c] + i;
+        if (f < 0 || f >= frames) continue;
+        beat[f] = parts[c].beat[i];
+        down[f] = parts[c].down[i];
+      }
+    }
+    return pickBeats(beat, down);
+  }
+
+  function peaks(x) {
+    const found = [];
+    for (let i = 0; i < x.length; i++) {
+      if (x[i] <= 0) continue;
+      let top = true;
+      for (let j = Math.max(0, i - 3); j <= Math.min(x.length - 1, i + 3); j++) if (x[j] > x[i]) { top = false; break; }
+      if (!top) continue;
+      const prev = found[found.length - 1];
+      if (prev && i - prev.at <= 1) { prev.n++; prev.at += (i - prev.at) / prev.n; }
+      else found.push({ at: i, n: 1 });
+    }
+    return found.map((p) => p.at / dsp.MEL.fps);
+  }
+
+  function pickBeats(beat, down) {
+    const beats = peaks(beat);
+    const downbeats = new Set();
+    for (const d of peaks(down)) {
+      let best = -1;
+      for (let i = 0; i < beats.length; i++) if (best < 0 || Math.abs(beats[i] - d) < Math.abs(beats[best] - d)) best = i;
+      if (best >= 0) downbeats.add(best);
+    }
+    return { beats, downbeats: [...downbeats].sort((a, b) => a - b) };
+  }
+
+  const median = (v) => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1]; };
+
+  /**
+   * Ketukan di tengah lagu yang terlewat diisi, lalu grid diperpanjang ke awal
+   * dan akhir lagu. Lagu tanpa ketukan jelas memakai grid setengah detik.
+   */
+  function buildGrid(found, duration) {
+    let { beats, downbeats } = found;
+    if (beats.length < 8) {
+      beats = [];
+      for (let t = 0; t < duration; t += 0.5) beats.push(t);
+      return { beats, downbeats: beats.map((_, i) => i).filter((i) => i % 4 === 0), perBar: 4, bpm: null };
+    }
+    const step = median(beats.slice(1).map((t, i) => t - beats[i]));
+    const downTimes = new Set(downbeats.map((i) => beats[i]));
+    const filled = [];
+    beats.forEach((t, i) => {
+      if (i > 0) {
+        const gap = t - beats[i - 1];
+        const missing = Math.round(gap / step) - 1;
+        for (let k = 1; k <= missing; k++) filled.push(beats[i - 1] + (gap * k) / (missing + 1));
+      }
+      filled.push(t);
+    });
+    const lead = [];
+    for (let t = filled[0] - step; t > -step * 0.25; t -= step) lead.unshift(Math.max(0, t));
+    for (let t = filled[filled.length - 1] + step; t < duration - step * 0.5; t += step) filled.push(t);
+    const all = [...lead, ...filled];
+
+    const marked = all.map((t, i) => (downTimes.has(t) ? i : -1)).filter((i) => i >= 0);
+    const counts = {};
+    for (let i = 1; i < marked.length; i++) { const n = marked[i] - marked[i - 1]; if (n >= 2 && n <= 7) counts[n] = (counts[n] || 0) + 1; }
+    const perBar = Number(Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0]) || 4;
+
+    const isDown = new Set(marked);
+    const bars = layBars(all.length, perBar, (i) => (isDown.has(i) ? 1 : -0.35));
+    // Waktu ketukan dibulatkan per 20 ms, jadi tempo dihitung dari rentang delapan ketukan
+    const span = Math.min(8, filled.length - 1);
+    const bpm = (60 * span) / median(filled.slice(span).map((t, i) => t - filled[i]));
+    // 6/8 yang sangat cepat sebenarnya 3/4 yang terhitung dua kali lipat
+    if (perBar === 6 && bpm > 150) return halve(all, bars, bpm);
+    return { beats: all, downbeats: bars, perBar, bpm };
+  }
+
+  /**
+   * Susun garis bar yang teratur. Panjang bar boleh menyimpang dari perBar,
+   * tapi hanya kalau penanda dari model cukup kuat untuk menutup dendanya.
+   */
+  function layBars(count, perBar, score) {
+    const best = new Float64Array(count).fill(-Infinity);
+    const from = new Int32Array(count).fill(-1);
+    for (let i = 0; i < count; i++) {
+      // Birama gantung di awal lagu
+      if (i < perBar) best[i] = score(i) - (i === 0 ? 0 : 0.2);
+      for (let len = 1; len <= perBar + 2 && len <= i; len++) {
+        const v = best[i - len] + score(i) - (len === perBar ? 0 : 2.2);
+        if (v > best[i]) { best[i] = v; from[i] = i - len; }
+      }
+    }
+    let end = Math.max(0, count - perBar);
+    for (let i = end; i < count; i++) if (best[i] > best[end]) end = i;
+    const bars = [];
+    for (let i = end; i >= 0; i = from[i]) bars.unshift(i);
+    if (bars[0] !== 0) bars.unshift(0);
+    return bars;
+  }
+
+  function halve(all, bars, bpm) {
+    const beats = [];
+    const downbeats = [];
+    bars.forEach((from, b) => {
+      const to = b + 1 < bars.length ? bars[b + 1] : all.length;
+      downbeats.push(beats.length);
+      for (let i = from; i < to; i += 2) if (to - i > 1 || to - from === 1) beats.push(all[i]);
+    });
+    return { beats, downbeats, perBar: 3, bpm: bpm / 2 };
+  }
+
+  /* ====================== CHORD ====================== */
+  async function runChords(y, exec, onStep) {
+    const { bins, hop } = dsp.CQT;
+    const { mean, std, steps } = BTC;
+    const frames = Math.max(steps, Math.ceil((Math.floor(y.length / hop) + 1) / 2) * 2);
+    const cqt = new Float32Array(frames * bins);
+    const jobs = [];
+    let done = 0;
+    for (let f = 0; f < frames; f += steps) {
+      const to = Math.min(frames, f + steps);
+      jobs.push(exec("cqt", { from: f, to }).then((part) => {
+        cqt.set(part, f * bins);
+        done += to - f;
+        onStep((0.7 * done) / frames);
+      }));
+    }
+    await Promise.all(jobs);
+    const feat = new Float32Array(cqt.length);
+    for (let i = 0; i < cqt.length; i++) feat[i] = (Math.log(cqt[i] + 1e-6) - mean) / std;
+
+    // Jendela 10 detik yang saling tumpang tindih separuh. Bagian tengah jendela
+    // lebih dipercaya karena punya konteks di kiri dan kanan.
+    const starts = [];
+    for (let s = 0; s + steps < frames; s += steps / 2) starts.push(s);
+    starts.push(frames - steps);
+    let ready = 0;
+    const parts = await Promise.all(starts.map(async (s) => {
+      const out = await exec("chord", { input: feat.slice(s * bins, (s + steps) * bins) });
+      onStep(0.7 + (0.3 * ++ready) / starts.length);
+      return out;
+    }));
+    const scores = new Float32Array(frames * LABELS);
+    const weight = new Float32Array(frames);
+    parts.forEach((logp, w) => {
+      for (let i = 0; i < steps; i++) {
+        const k = 0.05 + Math.sin((Math.PI * (i + 0.5)) / steps) ** 2;
+        const to = (starts[w] + i) * LABELS;
+        for (let c = 0; c < LABELS; c++) scores[to + c] += k * logp[i * LABELS + c];
+        weight[starts[w] + i] += k;
+      }
+    });
+    for (let f = 0; f < frames; f++) for (let c = 0; c < LABELS; c++) scores[f * LABELS + c] /= weight[f];
+    return { cqt, scores, frames };
+  }
+
+  /** Log-softmax per frame. */
+  function logSoftmax(logits) {
+    const out = new Float32Array(logits.length);
+    for (let i = 0; i < logits.length; i += LABELS) {
+      let max = -Infinity;
+      for (let c = 0; c < LABELS; c++) max = Math.max(max, logits[i + c]);
+      let sum = 0;
+      for (let c = 0; c < LABELS; c++) sum += Math.exp(logits[i + c] - max);
+      const lse = max + Math.log(sum);
+      for (let c = 0; c < LABELS; c++) out[i + c] = logits[i + c] - lse;
+    }
+    return out;
+  }
+
+  /**
+   * Satu pekerjaan berat. Dipanggil di dalam worker, dan langsung di Node saat tes.
+   * ctx = { y, session(nama) → InferenceSession, Tensor }
+   */
+  async function runOp(ctx, op, args) {
+    if (op === "mel") return dsp.logMel(ctx.y);
+    if (op === "cqt") return dsp.cqtFrames(ctx.y, args.from, args.to);
+    if (op === "beat") {
+      const s = await ctx.session("beat");
+      const out = await s.run({ spect: new ctx.Tensor("float32", args.input, [1, BEAT.chunk, dsp.MEL.mels]) });
+      return { beat: Float32Array.from(out.beat.data), down: Float32Array.from(out.downbeat.data) };
+    }
+    if (op === "chord") {
+      const s = await ctx.session("chord");
+      const out = await s.run({ x: new ctx.Tensor("float32", args.input, [1, BTC.steps, BTC.bins]) });
+      return logSoftmax(out.logits.data);
+    }
+    throw new Error("Operasi tidak dikenal " + op);
+  }
+
+  /** Viterbi per ketukan, jadi chord hanya bisa berganti tepat di ketukan. */
+  function decodeChords(scores, frames, grid, duration) {
+    const fps = dsp.SR / dsp.CQT.hop;
+    const n = grid.beats.length;
+    const down = new Set(grid.downbeats);
+    const cost = new Float64Array(LABELS);
+    const back = [];
+    for (let b = 0; b < n; b++) {
+      const from = b === 0 ? 0 : grid.beats[b];
+      const to = b + 1 < n ? grid.beats[b + 1] : duration;
+      const f0 = Math.min(frames - 1, Math.round(from * fps));
+      const f1 = Math.min(frames, Math.max(f0 + 1, Math.round(to * fps)));
+      let best = 0;
+      for (let c = 1; c < LABELS; c++) if (cost[c] > cost[best]) best = c;
+      const jump = cost[best] - (down.has(b) ? SWITCH_COST_DOWNBEAT : SWITCH_COST);
+      const ptr = new Uint8Array(LABELS);
+      for (let c = 0; c < LABELS; c++) {
+        let e = 0;
+        for (let f = f0; f < f1; f++) e += scores[f * LABELS + c];
+        const stay = cost[c];
+        ptr[c] = b > 0 && jump > stay ? best : c;
+        cost[c] = (b > 0 && jump > stay ? jump : stay) + e;
+      }
+      back.push(ptr);
+    }
+    let c = 0;
+    for (let k = 1; k < LABELS; k++) if (cost[k] > cost[c]) c = k;
+    const path = new Array(n);
+    for (let b = n - 1; b >= 0; b--) { path[b] = c; c = back[b][c]; }
+    return path;
+  }
+
+  /* ====================== NADA DASAR ====================== */
+  const KK_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const KK_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const TRIAD = { m: [0, 3, 7], "": [0, 4, 7], dim: [0, 3, 6], aug: [0, 4, 8] };
+
+  function correlate(x, profile, shift) {
+    const mx = x.reduce((a, b) => a + b, 0) / 12;
+    const mp = profile.reduce((a, b) => a + b, 0) / 12;
+    let xy = 0, xx = 0, pp = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = x[(i + shift) % 12] - mx;
+      const b = profile[i] - mp;
+      xy += a * b; xx += a * a; pp += b * b;
+    }
+    return xy / (Math.sqrt(xx * pp) || 1);
+  }
+
+  /** Gabungan chroma audio dan nada-nada chord yang terdeteksi. */
+  function detectKey(cqt, frames, path) {
+    const bins = dsp.CQT.bins;
+    const audio = new Array(12).fill(0);
+    for (let f = 0; f < frames; f++) {
+      const row = new Array(12).fill(0);
+      let sum = 1e-9;
+      for (let b = 24; b < bins; b += 2) { const v = cqt[f * bins + b]; row[(b / 2) % 12] += v; sum += v; }
+      if (sum > 1e-3) for (let p = 0; p < 12; p++) audio[p] += row[p] / sum;
+    }
+    const chords = new Array(12).fill(0);
+    for (const label of path) {
+      if (label >= LABEL_X) continue;
+      const q = QUALITIES[label % 14];
+      const shape = TRIAD[q] || (q.startsWith("m") && !q.startsWith("maj") ? TRIAD.m : q.startsWith("dim") ? TRIAD.dim : TRIAD[""]);
+      shape.forEach((iv, i) => { chords[(Math.floor(label / 14) + iv) % 12] += i === 0 ? 1.5 : 1; });
+    }
+    let best = { score: -Infinity, pc: 0, minor: false };
+    for (const minor of [false, true]) {
+      for (let pc = 0; pc < 12; pc++) {
+        const profile = minor ? KK_MINOR : KK_MAJOR;
+        const score = correlate(audio, profile, pc) + correlate(chords, profile, pc);
+        if (score > best.score) best = { score, pc, minor };
+      }
+    }
+    const flatName = FLAT[best.pc] + (best.minor ? "m" : "");
+    const preferFlat = FLAT_KEYS.has(flatName);
+    return { key: (preferFlat ? FLAT : SHARP)[best.pc] + (best.minor ? " minor" : " major"), preferFlat };
+  }
+
+  /* ====================== UTAMA ====================== */
+  const round = (t) => Math.round(t * 1000) / 1000;
+
+  /**
+   * @param {Float32Array} y audio mono 22050 Hz
+   * @param {(op: string, args: object) => Promise} exec menjalankan runOp, biasanya di kumpulan worker
+   * @param {(tahap: "beat"|"chord", maju: number) => void} onProgress
+   */
+  async function analyze(y, exec, onProgress = () => {}) {
+    const duration = y.length / dsp.SR;
+    const [found, { cqt, scores, frames }] = await Promise.all([
+      runBeats(y, exec, (p) => onProgress("beat", p)),
+      runChords(y, exec, (p) => onProgress("chord", p))
+    ]);
+    const grid = buildGrid(found, duration);
+    const path = decodeChords(scores, frames, grid, duration);
+    const { key, preferFlat } = detectKey(cqt, frames, path);
+
+    const chords = [];
+    path.forEach((label, b) => {
+      const name = chordName(label, preferFlat);
+      if (!chords.length || chords[chords.length - 1][1] !== name) chords.push([b, name]);
+    });
+    return {
+      v: ANALYSIS_VERSION,
+      duration: round(duration),
+      bpm: grid.bpm ? Math.round(grid.bpm * 10) / 10 : null,
+      key,
+      time_sig: grid.perBar + (grid.perBar > 5 ? "/8" : "/4"),
+      beats: grid.beats.map(round),
+      downbeats: grid.downbeats,     // indeks ke beats
+      chords                         // [indeks ketukan, nama chord]
+    };
+  }
+
+  const api = { ANALYSIS_VERSION, analyze, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.KCAnalyze = api;
+})(typeof self !== "undefined" ? self : globalThis);

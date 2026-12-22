@@ -1,0 +1,79 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const chord = require("../js/chord-utils.js");
+const diagram = require("../js/chord-diagram.js");
+const sheet = require("../js/sheet.js");
+const v = require("../api/_lib/validate.js");
+const dsp = require("../js/engine/dsp.js");
+
+const sample = () => ({
+  v: 1, duration: 16, bpm: 60, key: "A minor", time_sig: "4/4",
+  beats: Array.from({ length: 16 }, (_, i) => i), downbeats: [0, 4, 8, 12],
+  chords: [[0, "Am"], [4, "A"], [8, "F#m7b5"], [12, "N"]]
+});
+
+test("transpose, penulisan nada, dan mode sederhana", () => {
+  assert.equal(chord.display("A#m7", { shift: 2 }), "Cm7");
+  assert.equal(chord.display("A#", { flats: chord.usesFlats("F major") }), "Bb");
+  assert.equal(chord.display("B#m7b5"), "Cm7b5");
+  assert.equal(chord.display("G7", { simple: true }), "G");
+  assert.equal(chord.display("N"), null);
+  assert.equal(chord.pretty("F#m7b5"), "F♯m7♭5");
+  assert.equal(chord.keyName("G minor", 2), "A minor");
+});
+
+test("saran capo memilih bentuk terbuka", () => {
+  assert.equal(chord.suggestCapo([["C", 4], ["G", 4]]), 0);
+  assert.equal(chord.suggestCapo([["D#", 4], ["G#", 4], ["A#", 4]]), 1);
+});
+
+test("semua chord punya bentuk jari dengan nada yang benar", () => {
+  for (const [name, { tuning }] of Object.entries(diagram.INSTRUMENTS)) {
+    for (const root of chord.SHARP) {
+      for (const [q, tones] of Object.entries(chord.TONES)) {
+        const frets = diagram.fretsFor(root + q, name);
+        assert.ok(frets, `${name} ${root}${q}`);
+        const want = tones.map((t) => (t + chord.noteToIdx(root)) % 12);
+        const got = new Set(frets.map((f, s) => (f === null ? null : (tuning[s] + f) % 12)).filter((x) => x !== null));
+        for (const n of got) assert.ok(want.includes(n), `${name} ${root}${q} nada asing`);
+        tones.forEach((t, i) => t === 7 || assert.ok(got.has(want[i]), `${name} ${root}${q} kurang nada`));
+      }
+    }
+  }
+});
+
+test("lembar tanpa lirik berisi semua bar", () => {
+  const { blocks } = sheet.build(sample(), null);
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(blocks[0].bars.map((b) => b.beats[0].name), ["Am", "A", "F#m7b5", "N"]);
+});
+
+test("lirik dipasangkan dengan chord yang sedang berbunyi", () => {
+  const lines = sheet.parseLrc("[ar:x]\n[00:04.00]satu dua tiga empat\n[00:08.00]lima enam\n[00:10.00]");
+  assert.equal(lines.length, 3);
+  const { blocks } = sheet.build(sample(), lines);
+  const rows = blocks.filter((b) => b.type === "line");
+  assert.deepEqual(rows.map((r) => r.chords.map((c) => c.name)), [["A"], ["F#m7b5"]]);
+  assert.equal(blocks[0].type, "bars");
+  assert.equal(sheet.locate(rows, 3), -1);
+  assert.equal(sheet.locate(rows, 9), 1);
+});
+
+test("validasi menolak data ngawur", () => {
+  assert.deepEqual(v.analysis({ ...sample(), extra: 1 }), sample());
+  const broken = [
+    { key: "H major" }, { duration: 1e9 }, { beats: [3, 1] }, { beats: ["0"] }, { chords: [[0, "<b>"]] },
+    { chords: [[4, "Am"], [2, "C"]] }, { downbeats: [99] }, { time_sig: "4/4; DROP" }, { bpm: Infinity }, { v: 2 }
+  ];
+  for (const b of broken) assert.throws(() => v.analysis({ ...sample(), ...b }), { status: 400 }, JSON.stringify(b));
+  assert.throws(() => v.youtubeId("x\"><script>"), { status: 400 });
+  assert.throws(() => v.text("  ", 10, "Judul", true), { status: 400 });
+});
+
+test("CQT menaruh A4 di bin yang benar", () => {
+  const y = Float32Array.from({ length: dsp.SR * 3 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / dsp.SR));
+  const row = dsp.cqtFrames(y, 14, 15);
+  const top = row.indexOf(Math.max(...row));
+  assert.equal(top, Math.round(24 * Math.log2(440 / 32.703)));
+});

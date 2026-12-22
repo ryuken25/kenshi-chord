@@ -83,6 +83,7 @@ backend/BTC-ISMIR19/test/btc_model_large_voca.pt
 *.pth.tar
 *.ckpt
 *.onnx
+!frontend/models/*.onnx
 *.h5
 *.hdf5
 *.safetensors
@@ -103,6 +104,9 @@ logs/
 # ---- Frontend ----
 # (no build step — keep node_modules out if you ever add one)
 node_modules/
+frontend/vendor/
+frontend/public/
+frontend/.vercel/
 frontend/dist/
 frontend/build/
 .parcel-cache/

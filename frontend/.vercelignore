@@ -1,0 +1,7 @@
+node_modules
+public
+vendor
+_screens
+tests
+scripts/make-songs.py
+.env*
