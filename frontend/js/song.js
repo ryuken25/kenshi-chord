@@ -91,16 +91,26 @@
       if (song.youtube_id) {
         $("yt-box").hidden = false;
         notice("");
-        await useSource("youtube", () => new player.YouTubeSource($("yt-box"), song.youtube_id, mine.ytOffset, onState));
+        await useSource("youtube", () => new player.YouTubeSource($("yt-box"), song.youtube_id, mine.ytOffset, onState, noVideo));
         settings();
         return;
       }
       notice("File lagunya belum ada di perangkat ini. Chord tetap bisa jalan tanpa suara, atau pilih filenya.");
     } catch (e) {
-      $("yt-box").hidden = true;
-      notice(e.message + " Chord tetap bisa jalan tanpa suara, atau pilih file lagunya.");
+      return noVideo(e);
     }
-    await useSource("silent", () => new player.SilentSource(song.analysis.duration, onState));
+    await silent();
+  }
+
+  const silent = () => useSource("silent", () => new player.SilentSource(song.analysis.duration, onState));
+
+  /** Video bisa ditolak saat dimuat, atau baru saat mulai diputar. */
+  async function noVideo(e) {
+    if (sourceKind === "silent") return;
+    $("yt-box").hidden = true;
+    notice(e.message + " Chord tetap bisa jalan tanpa suara, atau pilih file lagunya.");
+    await silent();
+    settings();
   }
 
   $("attach").addEventListener("change", async (e) => {
@@ -114,7 +124,7 @@
       const far = Math.abs(source.duration - song.analysis.duration) > 3;
       notice(far ? "Panjang file ini beda dengan yang dianalisis, jadi chordnya bisa meleset." : "");
     } catch (err) {
-      await useSource("silent", () => new player.SilentSource(song.analysis.duration, onState));
+      await silent();
       notice(err.message);
     }
   });
@@ -316,7 +326,10 @@
   }
   function reveal(el) {
     const box = el.parentElement;
-    if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - box.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" });
+    if (box.scrollHeight > box.clientHeight + 4) {
+      const top = el.offsetTop - box.offsetTop;
+      if (top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({ top: top - 8, behavior: "smooth" });
+    } else if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - box.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" });
   }
   $("instrument").addEventListener("click", (e) => {
     const v = e.target.dataset.v;

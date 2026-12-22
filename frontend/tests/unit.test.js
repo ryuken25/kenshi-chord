@@ -71,6 +71,13 @@ test("validasi menolak data ngawur", () => {
   assert.throws(() => v.text("  ", 10, "Judul", true), { status: 400 });
 });
 
+test("romaji menjaga konsonan rangkap", async () => {
+  const { words } = require("../api/_lib/japanese.js");
+  const r = (await words("わかっている")).map((x) => x.r).join("");
+  assert.equal(r, "wakatteiru");
+  assert.deepEqual((await words("空は")).map((x) => x.r), ["sora", "wa"]);
+});
+
 test("CQT menaruh A4 di bin yang benar", () => {
   const y = Float32Array.from({ length: dsp.SR * 3 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / dsp.SR));
   const row = dsp.cqtFrames(y, 14, 15);

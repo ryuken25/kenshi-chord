@@ -29,7 +29,9 @@ function handler(methods) {
 
 async function readJson(req, limit) {
   if (!/^application\/json/i.test(req.headers["content-type"] || "")) throw new HttpError(415, "Kirim data sebagai JSON");
-  let body = req.body;
+  let body;
+  // Di Vercel, membaca req.body melempar error kalau JSON-nya rusak
+  try { body = req.body; } catch (_) { throw new HttpError(400, "JSON tidak valid"); }
   if (body === undefined) {
     const parts = [];
     let size = 0;

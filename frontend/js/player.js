@@ -65,7 +65,7 @@
 
   /** offset = detik di video saat lagu versi file mulai. */
   class YouTubeSource {
-    constructor(box, videoId, offset, onChange) {
+    constructor(box, videoId, offset, onChange, onFail) {
       this.offset = offset;
       this.onChange = onChange;
       this.last = 0;
@@ -80,7 +80,11 @@
           playerVars: { playsinline: 1, rel: 0 },
           events: {
             onReady: () => resolve(),
-            onError: () => { reject(new Error("Video YouTube ini tidak bisa diputar di sini.")); },
+            onError: () => {
+              const e = new Error("Video YouTube ini tidak bisa diputar di sini.");
+              reject(e);
+              onFail(e);
+            },
             onStateChange: () => { this.stamp = 0; onChange(); }
           }
         });

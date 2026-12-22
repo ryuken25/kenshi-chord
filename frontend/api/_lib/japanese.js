@@ -22,17 +22,18 @@ function split(t, line) {
   for (const k of t.tokenize(line)) {
     const surface = k.surface_form;
     if (!surface.trim()) { if (out.length) out[out.length - 1].gap = true; continue; }
+    // Kana dikumpulkan dulu dan baru diromajikan di akhir, supaya っ di ujung potongan tetap terbaca
     let r = surface;
     if (JAPANESE.test(surface)) {
       r = k.pos === "助詞" && PARTICLES[surface] ? PARTICLES[surface]
-        : wanakana.toRomaji(k.pronunciation && k.pronunciation !== "*" ? long(k.pronunciation) : k.reading && k.reading !== "*" ? k.reading : surface);
+        : k.pronunciation && k.pronunciation !== "*" ? long(k.pronunciation) : k.reading && k.reading !== "*" ? k.reading : surface;
     }
     const prev = out[out.length - 1];
     const glue = prev && !prev.gap && (k.pos === "助動詞" || k.pos_detail_1 === "接続助詞" || k.pos_detail_1 === "接尾" || k.pos_detail_1 === "非自立" || (k.pos === "記号" && !JAPANESE.test(surface)));
     if (glue) { prev.w += surface; prev.r += k.pos === "記号" ? "" : r; }
     else out.push({ w: surface, r: k.pos === "記号" ? "" : r });
   }
-  return out.map(({ w, r }) => ({ w, r }));
+  return out.map(({ w, r }) => ({ w, r: JAPANESE.test(r) ? wanakana.toRomaji(r) : r }));
 }
 
 /** ー jadi vokal sebelumnya, supaya トーキョー terbaca toukyou bukan to-kyo-. */
