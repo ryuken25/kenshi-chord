@@ -27,3 +27,5 @@ CREATE INDEX IF NOT EXISTS songs_ip_idx ON songs (ip_hash, created_at);
 ALTER TABLE songs ADD COLUMN IF NOT EXISTS melody jsonb;
 -- Lirik yang ditempel atau ditranskrip penyimpan lagu. Hanya dikirim ke pemegang kunci edit.
 ALTER TABLE songs ADD COLUMN IF NOT EXISTS own_lyrics jsonb;
+-- Ronde 5. Waktu lirik LRCLIB yang sudah dicocokkan dengan rekaman ini. Isinya angka saja, tanpa teks.
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS lyric_timing jsonb;

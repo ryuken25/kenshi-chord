@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lembar chord, Kenshi Chord</title>
   <meta name="description" content="Lembar chord yang jalan bareng lagunya." />
-  <meta name="theme-color" content="#f4b81c" />
+  <meta name="theme-color" content="#1746c7" />
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" />
   <link rel="stylesheet" href="/css/style.css" />
+  <script src="/js/i18n.js"></script>
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -20,7 +21,8 @@
       <nav aria-label="Utama">
         <button type="button" class="cta" data-find>Cari chord</button>
         <a href="/library.html">Koleksi</a>
-        <button type="button" id="theme-btn" aria-label="Ganti terang atau gelap">Gelap</button>
+        <button type="button" id="theme-btn"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg><span>Gelap</span></button>
+        <select id="lang" aria-label="Bahasa"><option value="id" lang="id">ID</option><option value="en" lang="en">EN</option><option value="ja" lang="ja">JP</option></select>
       </nav>
     </div>
   </header>
@@ -40,6 +42,11 @@
       <p id="notice-text"></p>
       <button class="btn" type="button" data-find>Pilih file</button>
     </div>
+    <div class="notice" id="sync" hidden>
+      <p id="sync-text"></p>
+      <div class="row"><button class="btn btn-main" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button></div>
+    </div>
+    <input type="file" id="fit-file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac,.aac" aria-label="File lagu untuk mencocokkan lirik" hidden />
     <div class="layout" id="layout" hidden>
       <article class="sheet" id="sheet" aria-label="Lembar chord"></article>
       <aside class="side" aria-label="Bentuk chord">
@@ -136,6 +143,10 @@
         <button class="btn">Cari lirik</button>
       </form>
       <p class="muted" id="lyric-status" role="status"></p>
+      <div id="l-sync" class="stack" hidden>
+        <p class="small">Liriknya meleset? Pilih file lagunya, nanti dipaskan otomatis.</p>
+        <div class="row"><button class="btn" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button></div>
+      </div>
       <div class="pick" id="lyric-list"></div>
       <details id="l-own">
         <summary>Tulis atau tempel lirik sendiri</summary>
@@ -149,6 +160,7 @@
     </div>
   </dialog>
 
+  <script>KC.i18n.page();</script>
   <script src="/js/chord-utils.js"></script>
   <script src="/js/chord-diagram.js"></script>
   <script src="/js/sheet.js"></script>

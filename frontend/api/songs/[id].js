@@ -31,7 +31,7 @@ async function authorize(req, id) {
 
 async function get(req, res) {
   const rows = await sql().query(
-    "SELECT id, title, artist, duration, bpm, key, time_sig, analysis, youtube_id, lrclib_id, credit, lyrics, melody, own_lyrics, edit_hash, created_at FROM songs WHERE id = $1",
+    "SELECT id, title, artist, duration, bpm, key, time_sig, analysis, youtube_id, lrclib_id, credit, lyrics, melody, lyric_timing, own_lyrics, edit_hash, created_at FROM songs WHERE id = $1",
     [idOf(req)]
   );
   if (!rows[0]) throw new HttpError(404, "Lagu tidak ditemukan");
@@ -50,6 +50,7 @@ async function patch(req, res) {
   if ("youtube_id" in body) set.youtube_id = v.youtubeId(body.youtube_id);
   if ("lrclib_id" in body) set.lrclib_id = v.lrclibId(body.lrclib_id);
   if ("own_lyrics" in body) { const own = v.ownLyrics(body.own_lyrics); set.own_lyrics = own && JSON.stringify(own); }
+  if ("lyric_timing" in body) { const at = v.lyricTiming(body.lyric_timing); set.lyric_timing = at && JSON.stringify(at); }
   const cols = Object.keys(set);
   if (!cols.length) throw new HttpError(400, "Tidak ada yang diubah");
   await sql().query(`UPDATE songs SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1`, [id, ...cols.map((c) => set[c])]);

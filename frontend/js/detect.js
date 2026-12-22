@@ -87,7 +87,7 @@
 
   async function fetchModel({ url, bytes }, onBytes) {
     const res = await fetch(url);
-    if (!res.ok) throw new DetectError("Model gagal diunduh. Cek koneksi lalu coba lagi.");
+    if (!res.ok) throw new DetectError(window.KC.say("Model gagal diunduh. Cek koneksi lalu coba lagi."));
     if (!res.body) { const buf = await res.arrayBuffer(); onBytes(bytes); return new Uint8Array(buf); }
     const reader = res.body.getReader();
     const parts = [];
@@ -119,16 +119,16 @@
   }
 
   /** Audio apa pun yang bisa dibaca browser → mono 22.05 kHz, dengan `lead` detik hening di depan. */
-  async function decode(buffer, lead) {
+  async function decode(buffer, lead = 0) {
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     let audio;
     try {
       audio = await new Ctx(1, 1, SR).decodeAudioData(buffer);
     } catch (_) {
-      throw new DetectError("File ini tidak bisa dibaca. Coba MP3, M4A, WAV, atau OGG.");
+      throw new DetectError(window.KC.say("File ini tidak bisa dibaca. Coba MP3, M4A, WAV, atau OGG."));
     }
-    if (audio.duration > MAX_SECONDS) throw new DetectError("Lagunya terlalu panjang. Batasnya 15 menit.");
-    if (audio.duration < MIN_SECONDS) throw new DetectError("Lagunya terlalu pendek. Minimal 5 detik.");
+    if (audio.duration > MAX_SECONDS) throw new DetectError(window.KC.say("Lagunya terlalu panjang. Batasnya 15 menit."));
+    if (audio.duration < MIN_SECONDS) throw new DetectError(window.KC.say("Lagunya terlalu pendek. Minimal 5 detik."));
     const from = Math.round(lead * SR);
     const y = new Float32Array(from + audio.length);
     for (let c = 0; c < audio.numberOfChannels; c++) {
@@ -137,7 +137,7 @@
     }
     let peak = 0;
     for (let i = 0; i < y.length; i++) peak = Math.max(peak, Math.abs(y[i]));
-    if (peak < 1e-3) throw new DetectError("File ini tidak ada suaranya.");
+    if (peak < 1e-3) throw new DetectError(window.KC.say("File ini tidak ada suaranya."));
     return y;
   }
 
@@ -205,6 +205,14 @@
   }
 
   /** @returns {Promise<Array<{w, t, end}>>} kata yang terdengar */
+  /** Modelnya sudah pernah diunduh browser ini atau belum. */
+  async function hasLyricModel() {
+    try {
+      const keys = await (await caches.open("transformers-cache")).keys();
+      return keys.filter((k) => /whisper-base_timestamped.*\.onnx/.test(k.url)).length >= 2;
+    } catch (_) { return false; }
+  }
+
   async function transcribe(y, language, onProgress = () => {}, signal) {
     const audio = await to16k(y);
     const parts = cutQuiet(audio, 16000);
@@ -223,9 +231,10 @@
         for (const w of pool.workers) await pool.send(w, "load");
         onProgress("model", 1);
         let done = 0;
+        onProgress("words", 0, { done, total: parts.length });
         const found = await Promise.all(parts.map(async ([a, b]) => {
           const words = await pool.exec("words", { audio: audio.slice(a, b), at: a / 16000, language });
-          onProgress("words", ++done / parts.length);
+          onProgress("words", ++done / parts.length, { done, total: parts.length });
           return words;
         }));
         return window.KC.align.dropLoops(found.flat().sort((p, q) => p.t - q.t));
@@ -235,6 +244,25 @@
     }
   }
 
+  /**
+   * Cocokkan lirik LRCLIB dengan suara lagunya.
+   * @returns {Promise<null | { times, match }>} null kalau vokalnya tidak cukup jelas
+   */
+  async function fitLyrics(y, synced, onProgress, signal) {
+    const { align, sheet } = window.KC;
+    const lrc = sheet.parseLrc(synced);
+    const heard = await transcribe(y, align.language(lrc.map((l) => l.text).join(" ")), onProgress, signal);
+    return align.fit(lrc, heard, y.length / SR);
+  }
+
+  /** Kalimat kemajuan transcribe() untuk ditampilkan. */
+  const listening = (stage, p, part) => {
+    const { say } = window.KC;
+    if (stage === "model" && p < 1) return say("Menyiapkan pendengar lirik, cukup sekali. {n}% dari 77 MB", { n: Math.round(p * 100) });
+    if (part) return say("Mendengarkan vokal, {n} dari {m} bagian selesai", { n: part.done, m: part.total });
+    return say("Menyiapkan model lirik");
+  };
+
   window.KC = window.KC || {};
-  window.KC.detect = { run, transcribe, sha256, loadModels, DetectError };
+  window.KC.detect = { run, decode, fitLyrics, listening, hasLyricModel, transcribe, sha256, loadModels, DetectError };
 })();

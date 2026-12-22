@@ -16,6 +16,6 @@
   $("practice").replaceChildren(...practice.list.map(ui.songRow));
   const list = $("recent");
   api.listSongs().then(({ items }) => {
-    list.replaceChildren(...(items.length ? items.slice(0, 8).map(ui.songRow) : [ui.h("li", { class: "empty" }, "Koleksi masih kosong. Lagumu bisa jadi yang pertama.")]));
+    list.replaceChildren(...(items.length ? items.slice(0, 8).map(ui.songRow) : [ui.h("li", { class: "empty" }, window.KC.say("Koleksi masih kosong. Lagumu bisa jadi yang pertama."))]));
   }).catch((e) => list.replaceChildren(ui.h("li", { class: "empty" }, e.message)));
 })();

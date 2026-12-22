@@ -85,9 +85,21 @@ function ownLyrics(list) {
   });
 }
 
+/** Waktu lirik LRCLIB = [[mulai baris, mulai tiap potongan...], ...], satu isi per baris LRC */
+function lyricTiming(list) {
+  if (list === null || list === undefined) return null;
+  if (!Array.isArray(list) || !list.length || list.length > 500) bad("Waktu lirik tidak valid");
+  let last = 0;
+  return list.map((row) => {
+    if (!Array.isArray(row) || !row.length || row.length > 300 || !row.every((t) => isNum(t, 0, 1000)) || row[0] < last) bad("Waktu lirik tidak valid");
+    last = row[0];
+    return row.map((t) => Math.round(t * 100) / 100);
+  });
+}
+
 function hash(v) {
   if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) bad("Sidik file tidak valid");
   return v;
 }
 
-module.exports = { text, youtubeId, lrclibId, analysis, melody, ownLyrics, hash, YOUTUBE };
+module.exports = { text, youtubeId, lrclibId, analysis, melody, ownLyrics, lyricTiming, hash, YOUTUBE };

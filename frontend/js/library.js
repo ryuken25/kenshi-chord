@@ -1,7 +1,7 @@
 /* KENSHICHORD — halaman koleksi: cari, urutkan, muat lagi. */
 (function () {
   "use strict";
-  const { api, ui } = window.KC;
+  const { api, ui, say } = window.KC;
   const $ = (id) => document.getElementById(id);
   const list = $("list");
   let turn = 0;
@@ -18,9 +18,9 @@
       shown += items.length;
       if (!shown) {
         const text = $("q").value.trim() ? "Belum ada lagu yang cocok. Tekan Cari chord untuk membuatnya dari link YouTube atau file." : "Koleksi masih kosong.";
-        list.replaceChildren(ui.h("li", { class: "empty" }, text));
+        list.replaceChildren(ui.h("li", { class: "empty" }, say(text)));
       }
-      $("count").textContent = total ? total + " lagu" : "";
+      $("count").textContent = total ? say("{n} lagu", { n: total }) : "";
       $("more").hidden = shown >= total;
     } catch (e) {
       if (mine === turn) list.replaceChildren(ui.h("li", { class: "empty" }, e.message));

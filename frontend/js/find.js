@@ -6,7 +6,7 @@
 
 (function () {
   "use strict";
-  const { api, ui, detect, align, titles, player, sheet } = window.KC;
+  const { api, ui, say, i18n, detect, align, titles, player, sheet } = window.KC;
   const { h, clock } = ui;
 
   document.body.insertAdjacentHTML("beforeend", `
@@ -47,7 +47,7 @@
           </form>
           <div class="v-tools" id="v-tools" hidden>
             <select class="sort" id="v-pick" aria-label="Versi lirik"></select>
-            <div class="step" role="group" aria-label="Geser lirik"><button type="button" id="v-early" aria-label="Lirik lebih cepat">−</button><output id="v-shift">0 dtk</output><button type="button" id="v-late" aria-label="Lirik lebih lambat">+</button></div>
+            <div class="step" role="group" aria-label="Geser lirik"><button type="button" id="v-early" aria-label="Lirik lebih cepat">−</button><output id="v-shift"></output><button type="button" id="v-late" aria-label="Lirik lebih lambat">+</button></div>
           </div>
           <div class="v-lines" id="v-lines" tabindex="0" aria-label="Lirik"></div>
         </div>
@@ -73,13 +73,13 @@
         <fieldset class="lyr" id="lyr">
           <legend>Lirik</legend>
           <p id="lyr-status" role="status">Dicari setelah chordnya selesai.</p>
+          <button class="link" type="button" id="lyr-skip" hidden>Lewati</button>
           <div id="lyr-own" class="stack" hidden>
-            <label class="field"><span class="sr">Tempel lirik</span><textarea id="lyr-text" rows="5" placeholder="Tempel teks lirik di sini, atau biarkan kosong"></textarea></label>
-            <div class="row">
+            <label class="field"><span class="sr">Tempel lirik</span><textarea id="lyr-text" rows="5" placeholder="Tempel teks liriknya di sini. Waktunya dipaskan otomatis."></textarea></label>
+            <div class="row" id="lyr-guess">
+              <button class="btn" type="button" id="lyr-listen">Tebak dari suaranya</button>
               <select id="lyr-lang" class="sort" aria-label="Bahasa lagu"><option value="indonesian">Indonesia</option><option value="english">Inggris</option><option value="japanese">Jepang</option><option value="korean">Korea</option><option value="malay">Melayu</option><option value="javanese">Jawa</option></select>
-              <button class="btn" type="button" id="lyr-listen">Dengarkan vokalnya</button>
             </div>
-            <small class="muted" id="lyr-note">Perlu unduh model 77 MB sekali. Kalau teksnya kamu tempel, waktunya dicocokkan. Kalau kosong, kata-katanya ditebak dan bisa banyak yang salah.</small>
           </div>
           <button class="link" type="button" id="lyr-switch" hidden>Bukan yang ini, pakai lirik sendiri</button>
         </fieldset>
@@ -94,16 +94,18 @@
 
   const $ = (id) => document.getElementById(id);
   const box = $("find");
+  i18n.apply(box);
   let turn = 0;          // naik setiap mulai atau batal, supaya hasil lama diabaikan
   let song = null;       // { hash, analysis, melody, y }
   let youtube = null;
   let lyric = null;      // { lrclib } atau { own }
   let filled = "";       // teks yang diisi oleh pencarian, bukan oleh orangnya
   let abort = null;      // transkrip yang sedang jalan
+  let saving = false;
   let video = null;      // { id, tries, source, list, pick, lines, shift, ... } selama langkah video
 
-  const fail = (t) => { $("find-error").textContent = t; $("find-error").hidden = !t; };
-  const hint = (t) => { $("hint").textContent = t; $("hint").hidden = !t; };
+  const fail = (t) => { $("find-error").textContent = say(t); $("find-error").hidden = !t; };
+  const hint = (t) => { $("hint").textContent = say(t); $("hint").hidden = !t; };
   function show(...steps) {
     for (const s of ["pick", "video", "listen", "run"]) $("find-" + s).hidden = !steps.includes(s);
     $("v-next").hidden = steps.includes("listen");
@@ -118,7 +120,7 @@
     if (abort) abort.abort();
     stopMic();
     closeVideo();
-    song = null; youtube = null; lyric = null; filled = ""; abort = null; heardVideo = false;
+    song = null; youtube = null; lyric = null; queued = false; filled = ""; abort = null; heardVideo = false;
     for (const f of ["f-title", "f-artist", "lyr-text", "yt"]) $(f).value = "";
     fail(""); hint(""); show("pick");
   }
@@ -150,22 +152,22 @@
     const pct = Math.round(100 * Object.keys(PART).reduce((s, k) => s + PART[k] * (state[k] || 0), 0));
     $("run-track").style.setProperty("--p", pct / 100);
     $("run-track").setAttribute("aria-valuenow", pct);
-    $("run-status").textContent = (state.model || 0) < 1 ? "Mengunduh model chord, cukup sekali"
-      : (state.audio || 0) < 1 ? "Membaca lagunya" : "Mendengarkan chord, ketukan, dan melodi";
+    $("run-status").textContent = say((state.model || 0) < 1 ? "Mengunduh model chord, cukup sekali"
+      : (state.audio || 0) < 1 ? "Membaca lagunya" : "Mendengarkan chord, ketukan, dan melodi");
   }
 
   async function start(buffer, name, lead = 0) {
     fail(""); hint("");
     const mine = ++turn;
     // Lirik yang sudah dicocokkan dengan videonya ikut terbawa kalau yang didengar memang videonya
-    const chosen = video && video.pick && heardVideo ? { lrclib: video.pick.id, shift: video.shift, name: video.pick } : null;
+    const chosen = video && video.pick && heardVideo ? { lrclib: video.pick.id, shift: video.shift, found: video.pick, video: true } : null;
     closeVideo();
     song = null; lyric = chosen;
     const g = titles.fromFile(name);
     if (!$("f-title").value) { $("f-title").value = g.title; $("f-artist").value = $("f-artist").value || g.artist; }
     $("run-save").disabled = true;
-    $("run-save").textContent = "Simpan dan buka";
-    $("lyr-status").textContent = "Dicari setelah chordnya selesai.";
+    $("run-save").textContent = say("Simpan dan buka");
+    $("lyr-status").textContent = say("Dicari setelah chordnya selesai.");
     $("lyr-own").hidden = true;
     $("lyr-switch").hidden = true;
     show("run");
@@ -184,10 +186,10 @@
       if (mine !== turn) return;
       song = { hash, ...found };
       const n = new Set(found.analysis.chords.map((c) => c[1]).filter((c) => c !== "N")).size;
-      $("run-status").textContent = `Selesai. Ada ${n} chord berbeda dan ${found.melody.length} nada melodi.`;
+      $("run-status").textContent = say("Selesai. Ada {n} chord berbeda dan {m} nada melodi.", { n, m: found.melody.length });
       $("run-track").style.setProperty("--p", 1);
       $("run-save").disabled = false;
-      if (known.id) { await save(); return; }
+      if (known.id) { await save(true); return; }
       lookup();
     } catch (e) {
       if (mine !== turn) return;
@@ -201,7 +203,7 @@
     if (!file) return;
     heardVideo = false;
     if (file.size > 300 * 1024 * 1024) return fail("Filenya terlalu besar. Batasnya 300 MB.");
-    try { await start(await file.arrayBuffer(), file.name); } catch (_) { fail("Filenya gagal dibaca. Coba pilih lagi."); }
+    try { await start(await file.arrayBuffer(), file.name); } catch (e) { console.error(e); fail("Filenya gagal dibaca. Coba pilih lagi."); }
   }
   $("file").addEventListener("change", (e) => { const f = e.target.files[0]; take(f); e.target.value = ""; });
   $("run-cancel").addEventListener("click", reset);
@@ -219,111 +221,146 @@
 
   /* ================= LIRIK ================= */
   async function lookup() {
-    if (lyric && lyric.name) { foundLyrics(lyric.name); lyric.name = null; return; }
+    if (lyric && lyric.video) { lyric.video = false; foundLyrics(lyric.found); return; }
     const mine = turn;
     const title = $("f-title").value.trim();
     const artist = $("f-artist").value.trim();
     if (!song || (lyric && lyric.own)) return;
+    if (abort) abort.abort();
     lyric = null;
     $("lyr-switch").hidden = true;
     // Judul saja sering mengenai lagu lain
-    if (!title || !artist) { ownLyrics("Isi judul dan penyanyinya supaya liriknya bisa dicari, atau pakai lirik sendiri."); return; }
-    $("lyr-status").textContent = "Mencari lirik";
+    if (!title || !artist) { ownLyrics("Isi judul dan penyanyinya, nanti liriknya dicari otomatis."); return; }
+    $("lyr-status").textContent = say("Mencari lirik");
     const key = title + "\n" + artist;
     let list = [];
     try { list = await api.huntLyrics([{ title, artist }], song.analysis.duration); } catch (_) { /* dianggap tidak ketemu */ }
     if (mine !== turn || !song || (lyric && lyric.own) || key !== $("f-title").value.trim() + "\n" + $("f-artist").value.trim()) return;
-    const near = list.find((r) => r.synced && Math.abs(r.duration - song.analysis.duration) <= 4);
-    if (near) {
-      lyric = { lrclib: near.id };
-      foundLyrics(near);
+    if (list.length && list[0].synced) {
+      lyric = { lrclib: list[0].id, found: list[0] };
+      foundLyrics(list[0]);
       return;
     }
     const plain = list.find((r) => r.plain);
     // Hasil pencarian judul sebelumnya diganti, tulisan orangnya jangan
     if ($("lyr-text").value === filled) { filled = plain ? plain.plain.replace(/\r/g, "") : ""; $("lyr-text").value = filled; }
-    ownLyrics(plain ? `Teksnya ketemu dari ${plain.title} oleh ${plain.artist}, tapi waktunya belum cocok dengan lagu ini.` : "Belum ketemu. Kamu bisa menempel teksnya.");
+    ownLyrics(filled && $("lyr-text").value === filled ? "Teksnya ketemu. Waktunya dipaskan begitu kamu simpan." : "Liriknya belum ketemu. Tempel teksnya, atau simpan saja tanpa lirik.");
   }
   function foundLyrics(r) {
-    $("lyr-status").textContent = `Ketemu, ${r.title} oleh ${r.artist}.`;
+    const name = { a: r.title, b: r.artist };
+    const fits = api.fits(r, song.analysis.duration);
+    const chosen = lyric;
+    $("lyr-status").textContent = say("Ketemu, {a} oleh {b}.", name);
     $("lyr-own").hidden = true;
     $("lyr-switch").hidden = false;
+    // Model 77 MB hanya diunduh kalau memang perlu, yaitu liriknya dibuat untuk versi lain
+    detect.hasLyricModel().then((ready) => { if ((ready || !fits) && lyric === chosen && !abort) hearLyrics(); });
   }
   function ownLyrics(text) {
-    $("lyr-status").textContent = text;
+    $("lyr-status").textContent = say(text);
     $("lyr-own").hidden = false;
     $("lyr-switch").hidden = true;
+    typed();
   }
-  $("lyr-switch").addEventListener("click", () => { lyric = null; ownLyrics("Tempel teks liriknya di sini."); $("lyr-text").focus(); });
-  for (const f of ["f-title", "f-artist"]) $(f).addEventListener("change", lookup);
-  $("lyr-text").addEventListener("input", () => {
-    if (lyric && lyric.own) { lyric = null; $("lyr-status").textContent = "Teksnya berubah, jadi waktunya perlu dicocokkan lagi."; }
-    if (/[\u3040-\u30ff]/.test($("lyr-text").value)) $("lyr-lang").value = "japanese";
-  });
+  /** Tebakan dari suara hanya ditawarkan selama kotaknya masih kosong. */
+  const typed = () => { $("lyr-guess").hidden = !!$("lyr-text").value.trim(); };
 
-  $("lyr-listen").addEventListener("click", async () => {
-    if (abort) { abort.abort(); return; }
-    if (!song) return;
+  /**
+   * Dengarkan vokalnya, lalu paskan lirik LRCLIB, teks tempelan, atau tulis tebakannya.
+   * Tombol simpan boleh ditekan selama ini berjalan, simpannya menunggu.
+   */
+  async function hearLyrics() {
+    if (abort || !song) return;
     fail("");
     const mine = turn;
-    const text = align.textLines($("lyr-text").value);
-    abort = new AbortController();
-    $("lyr-listen").textContent = "Berhenti";
-    $("run-save").disabled = true;
+    const chosen = lyric;
+    const text = chosen ? [] : align.textLines($("lyr-text").value);
+    const stop = (abort = new AbortController());
+    const tell = (t) => { if (mine === turn && !stop.signal.aborted) $("lyr-status").textContent = say(t); };
+    const progress = (...at) => tell(detect.listening(...at));
+    $("lyr-skip").hidden = false;
+    $("lyr-text").readOnly = true;
+    $("lyr-guess").hidden = true;
     try {
-      const heard = await detect.transcribe(song.y, $("lyr-lang").value, (stage, p) => {
-        if (mine === turn) $("lyr-status").textContent = (stage === "model" && p < 1 ? "Mengunduh model lirik " : "Mendengarkan vokal ") + Math.round((stage === "model" && p >= 1 ? 0 : p) * 100) + "%";
-      }, abort.signal);
-      if (mine !== turn) return;
-      if (text.length) {
-        const { lines, match } = align.toWords(text, heard, song.analysis.duration);
-        if (match >= 0.2) {
-          lyric = { own: lines };
-          $("lyr-status").textContent = `Waktunya sudah dicocokkan. ${Math.round(match * 100)}% kata terdengar sama dengan teksnya.`;
-        } else {
-          $("lyr-status").textContent = "Vokalnya kurang jelas untuk dicocokkan. Teksnya tetap dipakai, waktunya bisa kamu ketuk sendiri nanti.";
-        }
+      if (chosen) {
+        const done = await detect.fitLyrics(song.y, chosen.found.synced, progress, stop.signal);
+        if (mine !== turn || lyric !== chosen) return;
+        if (done) { chosen.timing = done.times; chosen.shift = 0; }
+        tell(done ? "Liriknya sudah pas dengan lagumu, sampai ke tiap katanya." : "Vokalnya kurang jelas. Liriknya tetap dipakai, dan bisa kamu paskan di halaman lagunya.");
       } else {
-        const lines = align.fromHeard(heard);
-        if (lines.length) {
-          $("lyr-text").value = lines.map((l) => l.words.map((w) => w.w).join(" ")).join("\n");
-          lyric = { own: lines };
-          $("lyr-status").textContent = "Ini tebakan dari suaranya. Perbaiki yang salah, lalu tekan dengarkan lagi supaya waktunya pas.";
-        } else $("lyr-status").textContent = "Tidak ada vokal yang terdengar jelas.";
+        const heard = await detect.transcribe(song.y, text.length ? align.language(text.join(" ")) : $("lyr-lang").value, progress, stop.signal);
+        if (mine !== turn || lyric) return;
+        if (text.length) {
+          const { lines, match } = align.toWords(text, heard, song.analysis.duration);
+          // Yang tidak cocok tetap disimpan, dibagi mengikuti melodi
+          lyric = { own: match >= 0.2 ? lines : align.toMelody(text, song.melody, song.analysis.duration) };
+          tell(match >= 0.2 ? "Liriknya sudah pas dengan lagumu." : "Vokalnya kurang jelas. Liriknya tetap dipakai, dan bisa kamu paskan di halaman lagunya.");
+        } else {
+          const lines = align.fromHeard(heard);
+          if (lines.length) {
+            $("lyr-text").value = lines.map((l) => l.words.map((w) => w.w).join(" ")).join("\n");
+            lyric = { own: lines };
+            tell("Ini tebakan dari suaranya. Betulkan yang salah, lalu simpan.");
+          } else tell("Tidak ada vokal yang terdengar jelas.");
+        }
       }
     } catch (e) {
       if (mine !== turn) return;
-      if (e.name !== "AbortError") console.error(e);
-      $("lyr-status").textContent = e.name === "AbortError" ? "Dihentikan. Chordnya tetap bisa disimpan." : "Model liriknya gagal jalan di perangkat ini. Chordnya tetap bisa disimpan.";
+      if (e.name !== "AbortError") { console.error(e); tell("Pendengarnya gagal jalan di perangkat ini. Chord dan liriknya tetap bisa disimpan."); }
     } finally {
-      if (mine === turn) { abort = null; $("lyr-listen").textContent = "Dengarkan vokalnya"; $("run-save").disabled = false; }
+      if (abort === stop) abort = null;
+      if (mine === turn) {
+        $("lyr-skip").hidden = true;
+        $("lyr-text").readOnly = false;
+        typed();
+        if (queued) { queued = false; save(true); }
+      }
     }
+  }
+  $("lyr-skip").addEventListener("click", () => {
+    if (!abort) return;
+    abort.abort();
+    $("lyr-status").textContent = say("Dilewati. Liriknya bisa kamu paskan nanti di halaman lagunya.");
   });
+  $("lyr-listen").addEventListener("click", hearLyrics);
+  $("lyr-switch").addEventListener("click", () => { if (abort) abort.abort(); lyric = null; ownLyrics("Tempel teks liriknya di sini."); $("lyr-text").focus(); });
+  for (const f of ["f-title", "f-artist"]) $(f).addEventListener("change", lookup);
+  $("lyr-text").addEventListener("input", () => { if (lyric && lyric.own) lyric = null; typed(); });
 
   /* ================= SIMPAN ================= */
-  async function save() {
+  let queued = false;    // simpan sudah ditekan, tinggal menunggu liriknya pas
+  async function save(ready) {
     const title = $("f-title").value.trim();
     fail("");
     if (!title) { fail("Isi judul lagunya dulu."); $("f-title").focus(); return; }
+    if (!ready && !lyric && align.textLines($("lyr-text").value).length) hearLyrics();
+    if (abort) {
+      queued = true;
+      $("run-save").disabled = true;
+      $("run-save").textContent = say("Disimpan begitu liriknya pas");
+      return;
+    }
     $("run-save").disabled = true;
-    $("run-save").textContent = "Menyimpan";
+    $("run-save").textContent = say("Menyimpan");
+    saving = true;
     const text = align.textLines($("lyr-text").value);
     // Teks yang belum dicocokkan tetap disimpan, dibagi mengikuti melodi
     const own = lyric && lyric.own ? lyric.own : !lyric && text.length ? align.toMelody(text, song.melody, song.analysis.duration) : null;
     try {
       const saved = await api.saveSong({
         title, artist: $("f-artist").value.trim(), audio_hash: song.hash, youtube_id: youtube,
-        analysis: song.analysis, melody: song.melody, lrclib_id: (lyric && lyric.lrclib) || null, own_lyrics: own
+        analysis: song.analysis, melody: song.melody, lrclib_id: (lyric && lyric.lrclib) || null, lyric_timing: (lyric && lyric.timing) || null, own_lyrics: own
       });
       if (heardVideo || (lyric && lyric.shift)) api.store.set("song." + saved.id, { video: heardVideo, lyricOffset: (lyric && lyric.shift) || 0, lyricId: (lyric && lyric.lrclib) || null });
       location.href = "/song.html?id=" + saved.id;
     } catch (err) {
+      saving = false;
       fail(err.message);
       $("run-save").disabled = false;
-      $("run-save").textContent = "Simpan dan buka";
+      $("run-save").textContent = say("Simpan dan buka");
     }
   }
-  $("find-run").addEventListener("submit", (e) => { e.preventDefault(); if (song && !abort) save(); });
+  $("find-run").addEventListener("submit", (e) => { e.preventDefault(); if (song && !saving && !queued) save(); });
 
   /* ================= YOUTUBE =================
      Dari link saja sudah ada video dan lirik yang jalan bareng.
@@ -358,7 +395,7 @@
     video = v;
     $("v-title").value = g.title;
     $("v-artist").value = g.artist;
-    $("v-ask").replaceChildren("Chord lagu ini belum ada di koleksi. Pilih cara membuatnya.");
+    $("v-ask").replaceChildren(say("Chord lagu ini belum ada di koleksi. Pilih cara membuatnya."));
     note("");
     showLines([]);
     show("video");
@@ -371,16 +408,16 @@
     v.clock = setInterval(() => followVideo(v), 120);
     hunt(v);
   }
-  const note = (t) => { $("v-note").textContent = t; $("v-note").hidden = !t; };
+  const note = (t) => { $("v-note").textContent = say(t); $("v-note").hidden = !t; };
 
   function noPlayer(v) {
     if (video !== v) return;
     if (v.source) v.source.close();
     v.source = null;
     v.blocked = true;
-    $("v-box").replaceChildren(h("a", { class: "btn", href: "https://youtu.be/" + v.id, target: "_blank", rel: "noopener" }, "Buka di YouTube"));
+    $("v-box").replaceChildren(h("a", { class: "btn", href: "https://youtu.be/" + v.id, target: "_blank", rel: "noopener" }, say("Buka di YouTube")));
     note("Pemilik video ini tidak mengizinkan diputar di situs lain. Buka di YouTube, lalu kembali ke sini dan tekan dengarkan.");
-    $("v-hear").textContent = "Dengarkan lewat mikrofon";
+    $("v-hear").textContent = say("Dengarkan lewat mikrofon");
   }
 
   function closeVideo() {
@@ -389,7 +426,7 @@
     if (video.source) video.source.close();
     video = null;
     $("v-box").replaceChildren();
-    $("v-hear").textContent = "Putar dan dengarkan";
+    $("v-hear").textContent = say("Putar dan dengarkan");
   }
 
   /** Panjang video baru diketahui setelah pemutarnya siap. */
@@ -408,14 +445,14 @@
     v.pick = null;
     $("v-tools").hidden = true;
     showLines([]);
-    if (!v.tries.length) { $("v-status").textContent = "Isi judul dan penyanyinya supaya liriknya bisa dicari."; return; }
-    $("v-status").textContent = "Mencari lirik";
+    if (!v.tries.length) { $("v-status").textContent = say("Isi judul dan penyanyinya supaya liriknya bisa dicari."); return; }
+    $("v-status").textContent = say("Mencari lirik");
     let list = [];
     try { list = await api.huntLyrics(v.tries, await lengthOf(v)); } catch (e) { if (!stale()) $("v-status").textContent = e.message; return; }
     if (stale()) return;
     v.list = list.filter((r) => r.synced).slice(0, 12);
     if (!v.list.length) {
-      $("v-status").textContent = list.length ? "Teksnya ada, tapi belum bertanda waktu." : "Liriknya belum ketemu. Coba betulkan judul atau penyanyinya.";
+      $("v-status").textContent = say(list.length ? "Teksnya ada, tapi belum bertanda waktu." : "Liriknya belum ketemu. Coba betulkan judul atau penyanyinya.");
       showLines(list.length ? align.textLines(list[0].plain).map((text) => ({ text })) : []);
       return;
     }
@@ -428,7 +465,7 @@
     v.shift = 0;
     const total = v.source ? v.source.duration : 0;
     const far = total && Math.abs(v.pick.duration - total) > 4;
-    $("v-status").textContent = far ? "Lirik dari LRCLIB. Panjang lagunya beda dengan video ini, jadi mungkin perlu digeser." : "Lirik dari LRCLIB. Pencet barisnya untuk loncat ke sana.";
+    $("v-status").textContent = say(far ? "Lirik dari LRCLIB. Panjang lagunya beda dengan video ini, jadi mungkin perlu digeser." : "Lirik dari LRCLIB. Pencet barisnya untuk loncat ke sana.");
     showLines(sheet.parseLrc(v.pick.synced).filter((l) => l.text));
     shiftBy(0);
   }
@@ -436,7 +473,7 @@
     if (!video) return;
     video.shift = +(video.shift + d).toFixed(1);
     video.at = -2;
-    $("v-shift").textContent = (video.shift > 0 ? "+" : "") + String(video.shift).replace(".", ",") + " dtk";
+    $("v-shift").textContent = say("{n} dtk", { n: (video.shift > 0 ? "+" : "") + i18n.num(video.shift) });
   }
   function showLines(lines) {
     if (video) { video.lines = lines; video.at = -2; }
@@ -515,8 +552,8 @@
     const wave = new Uint8Array(ear.fftSize);
     let from = performance.now();
     let loud = 0;
-    $("mic-text").textContent = source ? "Biarkan videonya jalan sampai habis. Selesainya otomatis, atau tekan selesai kalau sudah cukup. Kalau belum jalan, tekan putar di videonya."
-      : "Putar lagunya di dekat mikrofon. Tekan selesai kalau lagunya sudah habis.";
+    $("mic-text").textContent = say(source ? "Biarkan videonya jalan sampai habis. Selesainya otomatis, atau tekan selesai kalau sudah cukup. Kalau belum jalan, tekan putar di videonya."
+      : "Putar lagunya di dekat mikrofon. Tekan selesai kalau lagunya sudah habis.");
     $("mic-warn").hidden = true;
     if (v) show("video", "listen"); else show("listen");
     mic = { rec, parts, stream, ctx, video: !!source, lead: 0 };
@@ -557,7 +594,7 @@
     if (video.source) video.source.pause();
     show("video");
   });
-  window.addEventListener("beforeunload", (e) => { if (busy() && song && $("run-save").textContent !== "Menyimpan") e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (busy() && song && !saving) e.preventDefault(); });
 
   // Versi lama menaruh salinan lagu di browser. Sekarang tidak lagi, jadi dibersihkan.
   try { indexedDB.deleteDatabase("kenshichord"); } catch (_) { /* mode privat */ }

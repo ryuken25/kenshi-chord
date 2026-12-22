@@ -381,7 +381,7 @@
         window.onYouTubeIframeAPIReady = () => resolve(window.YT);
         const s = document.createElement("script");
         s.src = "https://www.youtube.com/iframe_api";
-        s.onerror = () => { ytApi = null; reject(new Error("Pemutar YouTube gagal dimuat.")); };
+        s.onerror = () => { ytApi = null; reject(new Error(window.KC.say("Pemutar YouTube gagal dimuat."))); };
         document.head.append(s);
       });
     }
@@ -406,7 +406,7 @@
           events: {
             onReady: () => resolve(),
             onError: () => {
-              const e = new Error("Video YouTube ini tidak bisa diputar di sini.");
+              const e = new Error(window.KC.say("Video YouTube ini tidak bisa diputar di sini."));
               reject(e);
               onFail(e);
             },

@@ -49,6 +49,7 @@ async function create(req, res) {
   const melody = v.melody(body.melody);
   const lrclib = v.lrclibId(body.lrclib_id);
   const own = v.ownLyrics(body.own_lyrics);
+  const timing = lrclib ? v.lyricTiming(body.lyric_timing) : null;
   const json = (x) => (x === null ? null : JSON.stringify(x));
 
   const same = await sql().query("SELECT id FROM songs WHERE audio_hash = $1", [hash]);
@@ -65,9 +66,9 @@ async function create(req, res) {
   const id = newId();
   const token = crypto.randomBytes(24).toString("base64url");
   const rows = await sql().query(
-    `INSERT INTO songs (id, title, artist, duration, bpm, key, time_sig, analysis, audio_hash, youtube_id, edit_hash, ip_hash, melody, lrclib_id, own_lyrics)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13::jsonb,$14,$15::jsonb) ON CONFLICT (audio_hash) DO NOTHING RETURNING id`,
-    [id, title, artist, a.duration, a.bpm, a.key, a.time_sig, JSON.stringify(a), hash, yt, sha(token), ip, json(melody), lrclib, json(own)]
+    `INSERT INTO songs (id, title, artist, duration, bpm, key, time_sig, analysis, audio_hash, youtube_id, edit_hash, ip_hash, melody, lrclib_id, own_lyrics, lyric_timing)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13::jsonb,$14,$15::jsonb,$16::jsonb) ON CONFLICT (audio_hash) DO NOTHING RETURNING id`,
+    [id, title, artist, a.duration, a.bpm, a.key, a.time_sig, JSON.stringify(a), hash, yt, sha(token), ip, json(melody), lrclib, json(own), json(timing)]
   );
   if (!rows[0]) {
     const won = await sql().query("SELECT id FROM songs WHERE audio_hash = $1", [hash]);

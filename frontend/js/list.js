@@ -5,6 +5,7 @@
 
 (function () {
   "use strict";
+  const { say } = window.KC;
   const { pretty, keyName, usesFlats, display } = window.KC.chord;
 
   /** h("a", { href }, "teks", elemen) */
@@ -21,6 +22,12 @@
 
   const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
+  /** "F mayor" dalam bahasa yang dipilih. */
+  function key(name, shift) {
+    const [n, mode] = keyName(name, shift).split(" ");
+    return say(mode === "minor" ? "{n} minor" : "{n} mayor", { n });
+  }
+
   function songRow(s) {
     const flats = usesFlats(s.key);
     const seen = [];
@@ -30,12 +37,12 @@
     }
     return h("li", null,
       h("a", { class: "song-row", href: "/song.html?id=" + encodeURIComponent(s.id) },
-        h("div", null, h("b", null, s.title), h("span", null, s.artist || "Penyanyi belum diisi")),
+        h("div", null, h("b", null, s.title), h("span", null, say(s.artist || "Penyanyi belum diisi"))),
         h("span", { class: "peek" }, seen.join("  ")),
-        h("span", { class: "key" }, keyName(s.key)),
+        h("span", { class: "key" }, key(s.key)),
         h("span", { class: "num" }, s.bpm ? Math.round(s.bpm) + " BPM" : ""),
         h("span", { class: "num" }, clock(s.duration))));
   }
 
-  window.KC.ui = { h, clock, songRow };
+  window.KC.ui = { h, clock, key, songRow };
 })();

@@ -186,3 +186,26 @@ test("latihan bawaan lolos pemeriksaan yang sama dengan lagu tersimpan", () => {
   }
   assert.equal(practice.get("bukan"), null);
 });
+
+test("lirik versi lain digeser mengikuti kata yang terdengar", () => {
+  const say = "달려 지금 이 밤을 넘어|멈추지 마 끝까지 가자|별빛 아래 우리 둘이|다시 한번 소리쳐 봐|내일은 더 멀리 날아|손을 잡고 뛰어가자".split("|");
+  const lrc = say.map((text, i) => ({ t: 10 + i * 5, text }));
+  // Rekamannya punya pembuka 17 detik, dan sebagian kata salah dengar
+  const heard = lrc.flatMap((l, i) => l.text.split(" ").map((w, k) => ({ w: (i + k) % 4 ? w : "라라", t: l.t + 17 + k * 0.6, end: l.t + 17.5 + k * 0.6 })));
+  const { times, match } = align.fit(lrc, heard, 120);
+  assert.ok(match > 0.5);
+  times.forEach((row, i) => assert.ok(Math.abs(row[0] - lrc[i].t - 17) < 0.5, `baris ${i} mulai ${row[0]}`));
+  const words = align.stamp(sheet.splitWords(say[1]), times[1]);
+  assert.ok(Math.abs(words[2].t - 33.2) < 0.4);
+  assert.equal(align.fit(lrc, [{ w: "halo dunia", t: 3, end: 4 }], 120), null);
+  assert.doesNotThrow(() => v.lyricTiming(times));
+  assert.throws(() => v.lyricTiming([[5], [3]]));
+});
+
+test("asal versi lirik dikenali dari tanda waktu yang disalin", () => {
+  const synced = "[00:10.79] a\n[00:14.94] b";
+  const list = [175, 239, 174, 175].map((duration) => ({ duration, synced }));
+  assert.ok(align.origin(list, list[1]) <= 175);
+  assert.equal(align.language("달려 지금"), "korean");
+  assert.equal(align.language("aku ingin kau tahu yang di hati"), "indonesian");
+});

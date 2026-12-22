@@ -9,7 +9,13 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const btn = document.getElementById("theme-btn");
-    const label = () => { btn.textContent = root.dataset.theme === "dark" ? "Terang" : "Gelap"; };
+    const label = () => {
+      const dark = root.dataset.theme === "dark";
+      const { say } = window.KC;
+      btn.querySelector("span").textContent = say(dark ? "Terang" : "Gelap");
+      btn.setAttribute("aria-label", say(dark ? "Ganti ke mode terang" : "Ganti ke mode gelap"));
+      document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--field").trim();
+    };
     label();
     btn.addEventListener("click", () => {
       root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";

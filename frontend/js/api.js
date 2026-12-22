@@ -15,11 +15,11 @@
         headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) }
       });
     } catch (_) {
-      throw new Error("Tidak bisa menghubungi server. Cek koneksi internetmu.");
+      throw new Error(window.KC.say("Tidak bisa menghubungi server. Cek koneksi internetmu."));
     }
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      const err = new Error((data && data.error) || "Server sedang bermasalah.");
+      const err = new Error(window.KC.say((data && data.error) || "Server sedang bermasalah."));
       err.status = res.status;
       throw err;
     }
@@ -39,15 +39,25 @@
   async function lrc(path) {
     const res = await fetch(LRC + path, { headers: { "Lrclib-Client": "KenshiChord (web)" } });
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error("Pencarian lirik sedang tidak bisa dipakai.");
+    if (!res.ok) throw new Error(window.KC.say("Pencarian lirik sedang tidak bisa dipakai."));
     return res.json();
   }
   const slim = (r) => ({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, synced: r.syncedLyrics || "", plain: r.plainLyrics || "" });
 
-  const rank = (list, duration) => list.map(slim).filter((r) => r.synced || r.plain)
-    .sort((a, b) => !a.synced - !b.synced || Math.abs(a.duration - duration) - Math.abs(b.duration - duration));
+  /** `made` = panjang versi yang sebenarnya dipakai saat liriknya diberi waktu. */
+  const rank = (found, duration) => {
+    const list = found.map(slim).filter((r) => r.synced || r.plain);
+    for (const r of list) r.made = r.synced ? window.KC.align.origin(list, r) : r.duration;
+    const off = (r) => Math.abs(r.made - duration);
+    // Satu lirik sering diunggah berkali-kali, cukup yang paling dekat panjangnya
+    const seen = new Set();
+    const once = (r) => { const k = r.synced ? window.KC.align.stamps(r) : "teks " + r.id; return !seen.has(k) && !!seen.add(k); };
+    return list.sort((a, b) => !a.synced - !b.synced || off(a) - off(b) || Math.abs(a.duration - duration) - Math.abs(b.duration - duration)).filter(once);
+  };
 
   const api = {
+    /** Waktunya dibuat untuk versi yang sama panjangnya dengan lagu ini. */
+    fits: (r, duration) => !!r.synced && Math.abs((r.made || r.duration) - duration) <= 4,
     listSongs: ({ q = "", sort = "", offset = 0 } = {}) => call("/api/songs?" + new URLSearchParams({ q, sort, offset })),
     getSong: (id) => call("/api/songs/" + encodeURIComponent(id), token(id) ? { headers: { "X-Edit-Token": token(id) } } : {}),
     findByHash: (hash) => call("/api/songs?hash=" + hash),
@@ -77,7 +87,7 @@
       let best = [];
       for (const { title, artist } of tries) {
         const list = await api.searchLyrics({ title, artist, duration });
-        if (list.some((r) => r.synced && Math.abs(r.duration - duration) <= 4)) return list;
+        if (list.some((r) => r.synced && api.fits(r, duration))) return list;
         if (list.length && (!best.length || (!best[0].synced && list[0].synced))) best = list;
       }
       if (best.length || !tries.length) return best;
