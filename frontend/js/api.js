@@ -1,96 +1,111 @@
 /* =================================================================
-   KENSHICHORD — API CLIENT
-   Wrapper untuk backend FastAPI (FASE 1).
-   Kalau backend nggak reachable, callers fallback ke mock.
+   KENSHICHORD — API
+   Panggilan ke server sendiri, LRCLIB untuk lirik, dan penyimpanan di
+   perangkat (kunci edit dan pilihan tampilan).
    ================================================================= */
 
 (function () {
   "use strict";
 
-  // Base URL — bisa di-override via window.KC_API_BASE
-  const BASE = (window.KC_API_BASE || "http://127.0.0.1:8000").replace(/\/$/, "");
-  let _available = null;  // cached health check result
-
-  async function tryFetch(path, options = {}) {
-    const url = path.startsWith("http") ? path : BASE + path;
+  async function call(path, options = {}) {
     let res;
     try {
-      res = await fetch(url, {
+      res = await fetch(path, {
         ...options,
-        headers: {
-          "Accept": "application/json",
-          ...(options.body ? { "Content-Type": "application/json" } : {}),
-          ...(options.headers || {})
-        }
+        headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) }
       });
-    } catch (e) {
-      // Network error (backend down / CORS)
-      const err = new Error("Network: " + e.message);
-      err.networkError = true;
-      throw err;
+    } catch (_) {
+      throw new Error(window.KC.say("Tidak bisa menghubungi server. Cek koneksi internetmu."));
     }
+    const data = await res.json().catch(() => null);
     if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      const err = new Error(`HTTP ${res.status}: ${txt || res.statusText}`);
+      const err = new Error(window.KC.say((data && data.error) || "Server sedang bermasalah."));
       err.status = res.status;
-      err.body = txt;
       throw err;
     }
-    if (res.status === 204) return null;
-    return res.json();
+    return data;
   }
 
+  /* ---------- localStorage yang tidak pernah melempar error ---------- */
+  const store = {
+    get(k, fallback) { try { const v = localStorage.getItem("kc." + k); return v === null ? fallback : JSON.parse(v); } catch (_) { return fallback; } },
+    set(k, v) { try { localStorage.setItem("kc." + k, JSON.stringify(v)); } catch (_) { /* mode privat */ } }
+  };
+
+  const token = (id) => store.get("edit", {})[id] || "";
+
+  /* ---------- LRCLIB, langsung dari browser. Lirik tidak disimpan di server kami. ---------- */
+  const LRC = "https://lrclib.net/api";
+  async function lrc(path) {
+    const res = await fetch(LRC + path, { headers: { "Lrclib-Client": "KenshiChord (web)" } });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(window.KC.say("Pencarian lirik sedang tidak bisa dipakai."));
+    return res.json();
+  }
+  const slim = (r) => ({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, synced: r.syncedLyrics || "", plain: r.plainLyrics || "" });
+
+  /** `made` = panjang versi yang sebenarnya dipakai saat liriknya diberi waktu. */
+  const rank = (found, duration) => {
+    const list = found.map(slim).filter((r) => r.synced || r.plain);
+    for (const r of list) r.made = r.synced ? window.KC.align.origin(list, r) : r.duration;
+    const off = (r) => Math.abs(r.made - duration);
+    // Satu lirik sering diunggah berkali-kali, cukup yang paling dekat panjangnya
+    const seen = new Set();
+    const once = (r) => { const k = r.synced ? window.KC.align.stamps(r) : "teks " + r.id; return !seen.has(k) && !!seen.add(k); };
+    return list.sort((a, b) => !a.synced - !b.synced || off(a) - off(b) || Math.abs(a.duration - duration) - Math.abs(b.duration - duration)).filter(once);
+  };
+
   const api = {
-    BASE,
+    /** Waktunya dibuat untuk versi yang sama panjangnya dengan lagu ini. */
+    fits: (r, duration) => !!r.synced && Math.abs((r.made || r.duration) - duration) <= 4,
+    listSongs: ({ q = "", sort = "", offset = 0 } = {}) => call("/api/songs?" + new URLSearchParams({ q, sort, offset })),
+    getSong: (id) => call("/api/songs/" + encodeURIComponent(id), token(id) ? { headers: { "X-Edit-Token": token(id) } } : {}),
+    findByHash: (hash) => call("/api/songs?hash=" + hash),
+    findByYoutube: (id) => call("/api/songs?youtube=" + encodeURIComponent(id)).then((r) => r.id),
+    youtube: (id) => call("/api/youtube?id=" + encodeURIComponent(id)),
+    romaji: (lines) => call("/api/romaji", { method: "POST", body: JSON.stringify({ lines }) }).then((r) => r.lines),
 
-    /** Quick health check (cached for session). */
-    async isAvailable() {
-      if (_available !== null) return _available;
-      try {
-        const r = await tryFetch("/api/health");
-        _available = (r && r.status === "ok");
-      } catch (e) {
-        _available = false;
+    async saveSong(song) {
+      const r = await call("/api/songs", { method: "POST", body: JSON.stringify(song) });
+      if (r.edit_token) store.set("edit", { ...store.get("edit", {}), [r.id]: r.edit_token });
+      return r;
+    },
+    canEdit: (id) => !!token(id),
+    updateSong: (id, patch) => call("/api/songs/" + id, { method: "PATCH", body: JSON.stringify(patch), headers: { "X-Edit-Token": token(id) } }),
+    deleteSong: (id) => call("/api/songs/" + id, { method: "DELETE", headers: { "X-Edit-Token": token(id) } }),
+
+    /** Yang panjangnya paling dekat dulu. Yang tanpa tanda waktu ikut di belakang. */
+    async searchLyrics({ title, artist, duration }) {
+      const list = (await lrc("/search?" + new URLSearchParams({ track_name: title, ...(artist ? { artist_name: artist } : {}) }))) || [];
+      return rank(list, duration);
+    },
+    /**
+     * Coba beberapa tebakan judul dan penyanyi sampai ada lirik bertanda waktu yang panjangnya pas.
+     * @param {Array<{title, artist}>} tries
+     */
+    async huntLyrics(tries, duration) {
+      let best = [];
+      for (const { title, artist } of tries) {
+        const list = await api.searchLyrics({ title, artist, duration });
+        if (list.some((r) => r.synced && api.fits(r, duration))) return list;
+        if (list.length && (!best.length || (!best[0].synced && list[0].synced))) best = list;
       }
-      return _available;
+      if (best.length || !tries.length) return best;
+      // Ejaan penyanyinya sering beda, jadi dicari bebas lalu disaring dari judulnya
+      const { title, artist } = tries[0];
+      const free = (await lrc("/search?" + new URLSearchParams({ q: title + " " + artist }))) || [];
+      return rank(free.filter((r) => window.KC.titles.alike(r.trackName, title)), duration);
     },
+    getLyrics: (id) => lrc("/get/" + id).then((r) => (r ? slim(r) : null)),
 
-    /** Submit YouTube URL. Returns { cached, song_id?, job_id?, song? }. */
-    generate(youtube_url) {
-      return tryFetch("/api/songs/generate", {
-        method: "POST",
-        body: JSON.stringify({ youtube_url })
-      });
-    },
+    store
+  };
 
-    /** Get job status. */
-    getJob(job_id) {
-      return tryFetch(`/api/jobs/${encodeURIComponent(job_id)}`);
-    },
-
-    /** Get full song by numeric ID. */
-    getSong(id) {
-      return tryFetch(`/api/songs/${id}`);
-    },
-
-    /** Lookup by youtube_id. */
-    getSongByYoutube(youtube_id) {
-      return tryFetch(`/api/songs/by-youtube/${encodeURIComponent(youtube_id)}`);
-    },
-
-    /** List library. */
-    listSongs(search) {
-      const q = search ? `?search=${encodeURIComponent(search)}` : "";
-      return tryFetch(`/api/songs${q}`);
-    },
-
-    /** Admin: delete. */
-    deleteSong(id) {
-      return tryFetch(`/api/songs/${id}`, { method: "DELETE" });
-    },
-
-    /** Reset cached health (e.g., kalau user refresh). */
-    resetHealth() { _available = null; }
+  /** Ambil ID dari segala bentuk link YouTube. */
+  api.youtubeId = (text) => {
+    const s = String(text || "").trim();
+    const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/.exec(s);
+    return m ? m[1] : null;
   };
 
   window.KC = window.KC || {};

@@ -1,186 +1,232 @@
 /* =================================================================
    KENSHICHORD — CHORD DIAGRAM
-   Renderer SVG untuk gitar / ukulele / piano.
+   Bentuk jari dicari langsung dari nada penyusun chord, jadi semua
+   chord yang bisa dideteksi pasti punya diagram.
    ================================================================= */
 
-(function () {
+(function (root, factory) {
+  "use strict";
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./chord-utils.js"));
+  else { root.KC = root.KC || {}; root.KC.diagram = factory(root.KC.chord); }
+})(typeof self !== "undefined" ? self : this, function (chord) {
   "use strict";
 
-  /** Render a guitar or ukulele fretboard diagram */
-  function renderFretboard(chordName, instrument) {
-    const lookup = window.KC.lookupChord(chordName, instrument);
-    if (!lookup) {
-      return `<div style="color: var(--text-muted); text-align: center; padding: 20px; font-size: 12px;">
-        Diagram untuk <span class="mono" style="color: var(--gold)">${escapeHtml(chordName || "—")}</span> belum tersedia.<br/>
-        <span style="font-size: 11px;">(Coba transpose atau ganti instrumen)</span>
-      </div>`;
+  const INSTRUMENTS = {
+    guitar: { label: "Gitar", tuning: [40, 45, 50, 55, 59, 64], minStrings: 4, rootBass: true },
+    ukulele: { label: "Ukulele", tuning: [67, 60, 64, 69], minStrings: 4, rootBass: false }
+  };
+
+  // Bentuk yang sudah jadi kebiasaan gitaris. Selebihnya dicari otomatis.
+  const COMMON = {
+    guitar: {
+      C: "x32010", D: "xx0232", E: "022100", F: "133211", G: "320003", A: "x02220", B: "x24442",
+      Am: "x02210", Bm: "x24432", Dm: "xx0231", Em: "022000", Fm: "133111", Gm: "355333", Cm: "x35543",
+      C7: "x32310", D7: "xx0212", E7: "020100", G7: "320001", A7: "x02020", B7: "x21202",
+      Am7: "x02010", Dm7: "xx0211", Em7: "020000", Bm7: "x20202",
+      Cmaj7: "x32000", Dmaj7: "xx0222", Fmaj7: "xx3210", Gmaj7: "320002", Amaj7: "x02120", Emaj7: "021100",
+      Asus2: "x02200", Asus4: "x02230", Dsus2: "xx0230", Dsus4: "xx0233", Esus4: "022200"
+    },
+    ukulele: {
+      C: "0003", D: "2220", E: "4442", F: "2010", G: "0232", A: "2100", B: "4322",
+      Am: "2000", Bm: "4222", Cm: "0333", Dm: "2210", Em: "0432", Fm: "1013", Gm: "0231",
+      C7: "0001", D7: "2223", E7: "1202", F7: "2310", G7: "0212", A7: "0100", B7: "2322",
+      Am7: "0000", Dm7: "2213", Em7: "0202", Cmaj7: "0002", Fmaj7: "2413", Gmaj7: "0222"
     }
+  };
 
-    const { frets, fingers, baseFret, barres } = lookup;
-    const isUke = instrument === "ukulele";
-    const numStrings = isUke ? 4 : 6;
-    const numFrets = 4;
+  // Bentuk barre gitar yang bisa digeser. Angka = jarak dari fret nada dasar.
+  const MOVABLE = [
+    { string: 40, shapes: { "": "022100", m: "022000", 7: "020100", m7: "020000", sus4: "022200", maj7: "0x110x", mM7: "021000" } },
+    { string: 45, shapes: { "": "x02220", m: "x02210", 7: "x02020", m7: "x02010", maj7: "x02120", sus2: "x02200", sus4: "x02230", m7b5: "x0101x", mM7: "x02110" } }
+  ];
 
-    const width = 160, height = 200;
-    const padX = 24, padY = 50;
-    const stringSpacing = (width - padX * 2) / (numStrings - 1);
-    const fretSpacing = (height - padY - 24) / numFrets;
-
-    const dots = [];
-    const fingerDots = [];
-    const barreEls = [];
-    const stringMutes = [];
-
-    // Mute / open markers above nut
-    for (let s = 0; s < numStrings; s++) {
-      const x = padX + s * stringSpacing;
-      const f = frets[s];
-      if (f === "x" || f === null) {
-        stringMutes.push(`<text x="${x}" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="#8A8A93">✕</text>`);
-      } else if (f === 0) {
-        stringMutes.push(`<circle cx="${x}" cy="28" r="6" fill="none" stroke="#F4F1EA" stroke-width="1.2"/>`);
-      } else {
-        const fretOffset = f - baseFret;
-        if (fretOffset >= 1 && fretOffset <= numFrets) {
-          const cy = padY + (fretOffset - 0.5) * fretSpacing;
-          dots.push(`<circle cx="${x}" cy="${cy}" r="9" fill="url(#dotGrad)" stroke="#D4AF37" stroke-width="1.4"/>`);
-          if (fingers && fingers[s]) {
-            fingerDots.push(`<text x="${x}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#0B0B0D">${fingers[s]}</text>`);
-          }
-        }
-      }
-    }
-
-    // Barres
-    if (barres) {
-      barres.forEach(b => {
-        const offset = b.fret - baseFret;
-        if (offset >= 1 && offset <= numFrets) {
-          const cy = padY + (offset - 0.5) * fretSpacing;
-          const x1 = padX + b.from * stringSpacing;
-          const x2 = padX + b.to * stringSpacing;
-          barreEls.push(`<rect x="${x1}" y="${cy - 7}" width="${x2 - x1}" height="14" rx="7" fill="url(#barreGrad)" opacity=".95"/>`);
-        }
-      });
-    }
-
-    // Fret lines
-    const fretLines = [];
-    for (let f = 0; f <= numFrets; f++) {
-      const y = padY + f * fretSpacing;
-      const isNut = f === 0;
-      fretLines.push(`<line x1="${padX}" y1="${y}" x2="${padX + (numStrings - 1) * stringSpacing}" y2="${y}" stroke="${isNut ? '#D4AF37' : '#5A5A65'}" stroke-width="${isNut ? 3 : 1}"/>`);
-    }
-    // String lines
-    const stringLines = [];
-    for (let s = 0; s < numStrings; s++) {
-      const x = padX + s * stringSpacing;
-      stringLines.push(`<line x1="${x}" y1="${padY}" x2="${x}" y2="${padY + numFrets * fretSpacing}" stroke="#8A8A93" stroke-width="1"/>`);
-    }
-
-    const baseFretLabel = baseFret > 1 ? `<text x="${width - 8}" y="${padY + 14}" text-anchor="end" font-size="10" fill="#8A8A93" font-family="JetBrains Mono">${baseFret}fr</text>` : "";
-
-    return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" style="display:block; max-width: 100%; height: auto;">
-      <defs>
-        <radialGradient id="dotGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#F2C94C"/>
-          <stop offset="100%" stop-color="#D4AF37"/>
-        </radialGradient>
-        <linearGradient id="barreGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#F2C94C"/>
-          <stop offset="100%" stop-color="#D4AF37"/>
-        </linearGradient>
-      </defs>
-      ${stringMutes.join("")}
-      ${fretLines.join("")}
-      ${stringLines.join("")}
-      ${baseFretLabel}
-      ${barreEls.join("")}
-      ${dots.join("")}
-      ${fingerDots.join("")}
-      <text x="8" y="${padY + numFrets * fretSpacing + 18}" font-size="9" fill="#5A5A65" font-family="Inter" letter-spacing="1.5">${isUke ? "UKULELE" : "GUITAR"}</text>
-    </svg>`;
+  function movable(c) {
+    return MOVABLE.filter(({ shapes }) => shapes[c.quality]).map(({ string, shapes }) => {
+      const fret = (c.root - (string % 12) + 12) % 12;
+      return { fret, frets: [...shapes[c.quality]].map((x) => (x === "x" ? null : +x + fret)) };
+    }).filter((x) => x.fret <= 10).sort((a, b) => a.fret - b.fret).map((x) => x.frets);
   }
 
-  /** Render piano keyboard chord */
-  function renderPianoChord(chordName) {
-    const p = window.KC.parseChord(chordName);
-    if (!p || p.kind !== "parsed") {
-      return `<div style="color: var(--text-muted); text-align: center; padding: 20px; font-size: 12px;">
-        Diagram piano untuk <span class="mono" style="color: var(--gold)">${escapeHtml(chordName || "—")}</span> belum tersedia.
-      </div>`;
+  /** Berapa jari yang dipakai. Fret terendah boleh ditekan satu jari (barre). */
+  function fingersOf(frets) {
+    const down = frets.map((f, s) => [f, s]).filter(([f]) => f > 0);
+    if (!down.length) return { count: 0, barre: null };
+    const low = Math.min(...down.map(([f]) => f));
+    const atLow = down.filter(([f]) => f === low).map(([, s]) => s);
+    const from = atLow[0];
+    const to = atLow[atLow.length - 1];
+    const covers = (down.length > 4 || (atLow.length > 2 && !frets.includes(0))) && atLow.length > 1
+      && frets.slice(from, to + 1).every((f) => f === null || f >= low);
+    return covers
+      ? { count: down.length - atLow.length + 1, barre: { fret: low, from, to } }
+      : { count: down.length, barre: null };
+  }
+
+  function search(name, instrument) {
+    const c = chord.parse(name);
+    const { tuning, minStrings, rootBass } = INSTRUMENTS[instrument];
+    const tones = chord.TONES[c.quality].map((t) => (t + c.root) % 12);
+    // Kuint boleh hilang kalau chordnya empat nada
+    const needed = tones.filter((_, i) => !(tones.length === 4 && chord.TONES[c.quality][i] === 7));
+    // Satu bentuk paling enak untuk tiap posisi tangan
+    const found = [];
+    let best = null;
+    for (let pos = 1; pos <= 10; pos++) {
+      best = null;
+      const options = tuning.map((open) => {
+        const list = [null];
+        for (const f of [0, pos, pos + 1, pos + 2, pos + 3]) if (tones.includes((open + f) % 12)) list.push(f);
+        return list;
+      });
+      const frets = [];
+      const walk = (s) => {
+        if (s === tuning.length) return consider(frets.slice(), pos);
+        for (const f of options[s]) {
+          // Senar mati hanya di sisi bas, supaya mudah digenjreng
+          if (f === null && frets.some((x) => x !== null)) continue;
+          frets.push(f);
+          walk(s + 1);
+          frets.pop();
+        }
+      };
+      walk(0);
+      if (best) found.push(best);
     }
-    const rootIdx = window.KC.noteToIdx(p.root);
-    // Build notes: root, +3 for min, +4 for maj, +7, +modifier bonus
-    const notes = [rootIdx];
-    if (p.modifier.startsWith("m") && !p.modifier.startsWith("maj")) {
-      notes.push(rootIdx + 3);
+    return found;
+
+    function consider(frets, pos) {
+      const played = frets.map((f, s) => (f === null ? null : tuning[s] + f)).filter((n) => n !== null);
+      if (played.length < minStrings) return;
+      const set = new Set(played.map((n) => n % 12));
+      if (!needed.every((t) => set.has(t))) return;
+      if (rootBass && played[0] % 12 !== c.root) return;
+      const { count, barre } = fingersOf(frets);
+      if (count > 4) return;
+      const down = frets.filter((f) => f > 0);
+      const span = down.length ? Math.max(...down) - Math.min(...down) : 0;
+      const opens = frets.filter((f) => f === 0).length;
+      const mixed = opens && down.length && Math.min(...down) > 4 ? 6 : 0;
+      const cost = count * 1.2 + span * 1.1 + pos * 0.7 + (barre ? 0.8 : 0) + mixed
+        + (tuning.length - played.length) * 1.1 + (tones.length - set.size) * 1.5;
+      if (!best || cost < best.cost) best = { frets, cost };
+    }
+  }
+
+  const memo = new Map();
+  const low = (frets) => { const down = frets.filter((f) => f > 0); return down.length ? Math.min(...down) : 0; };
+
+  /** Semua posisi yang enak dimainkan. Yang pertama adalah yang paling umum. */
+  function shapes(name, instrument) {
+    const c = chord.parse(name);
+    if (!c) return [];
+    const id = instrument + c.root + ":" + c.quality;
+    if (memo.has(id)) return memo.get(id);
+    let list;
+    if (instrument === "piano") {
+      const tones = chord.TONES[c.quality].map((t) => c.root + t);
+      list = tones.map((_, k) => {
+        const keys = tones.map((t, i) => (i < k ? t + 12 : t)).sort((a, b) => a - b);
+        return keys[0] >= 12 ? keys.map((x) => x - 12) : keys;
+      }).filter((keys) => keys[keys.length - 1] < 24);
     } else {
-      notes.push(rootIdx + 4);
+      const found = search(name, instrument);
+      const known = COMMON[instrument][chord.SHARP[c.root] + c.quality];
+      const barre = instrument === "guitar" ? movable(c) : [];
+      const first = known ? [...known].map((x) => (x === "x" ? null : +x)) : (barre[0] && low(barre[0]) <= 8 ? barre[0] : [...found].sort((a, b) => a.cost - b.cost)[0].frets);
+      list = [first];
+      // Senar kosong di tengah posisi tinggi sulit dimainkan, jadi dilewati
+      const rest = found.map((x) => x.frets).filter((f) => low(f) < 4 || !f.includes(0));
+      for (const frets of [...barre, ...rest]) {
+        const same = list.some((x) => String(x) === String(frets) || Math.abs(low(x) - low(frets)) < 2);
+        if (!same && list.length < 5) list.push(frets);
+      }
+      list = [first, ...list.slice(1).sort((a, b) => low(a) - low(b))];
     }
-    notes.push(rootIdx + 7);
-    if (p.modifier.includes("7")) notes.push(rootIdx + (p.modifier.startsWith("maj") ? 11 : 10));
-    if (p.bass) {
-      const bIdx = window.KC.noteToIdx(p.bass);
-      if (bIdx !== null) notes.push(bIdx);
-    }
+    memo.set(id, list);
+    return list;
+  }
+  const pickShape = (name, instrument, k) => { const list = shapes(name, instrument); return list[k || 0] || list[0] || null; };
+  const fretsFor = (name, instrument, k) => pickShape(name, instrument, k);
 
-    const width = 220, height = 130;
-    const whiteKeys = ["C", "D", "E", "F", "G", "A", "B"];
-    const whiteW = width / 14; // 2 octaves
-    const whiteH = height - 30;
-    const blackW = whiteW * 0.6;
-    const blackH = whiteH * 0.6;
-
-    const whiteNotes = [];
-    for (let o = 0; o < 2; o++) {
-      whiteKeys.forEach((k, i) => {
-        const x = (o * 7 + i) * whiteW;
-        const num = window.KC.noteToIdx(k) + o * 12;
-        const isOn = notes.some(n => n === num);
-        whiteNotes.push(`<rect x="${x}" y="0" width="${whiteW}" height="${whiteH}" fill="${isOn ? 'url(#pianoKeyOn)' : '#F4F1EA'}" stroke="#0B0B0D" stroke-width="1"/>`);
-        if (isOn) whiteNotes.push(`<text x="${x + whiteW / 2}" y="${whiteH - 8}" text-anchor="middle" font-size="8" font-weight="700" fill="#0B0B0D">${k}${o === 1 ? "2" : ""}</text>`);
-      });
-    }
-
-    const blackNotes = [];
-    const blackOffsets = { "C#": 0, "D#": 1, "F#": 3, "G#": 4, "A#": 5 };
-    for (let o = 0; o < 2; o++) {
-      Object.entries(blackOffsets).forEach(([k, idx]) => {
-        const num = window.KC.noteToIdx(k) + o * 12;
-        const isOn = notes.some(n => n === num);
-        const x = (o * 7 + idx) * whiteW + whiteW - blackW / 2;
-        blackNotes.push(`<rect x="${x}" y="0" width="${blackW}" height="${blackH}" fill="${isOn ? 'url(#pianoBlackOn)' : '#16161A'}" stroke="#0B0B0D" stroke-width="1" rx="2"/>`);
-        if (isOn) blackNotes.push(`<text x="${x + blackW / 2}" y="${blackH - 6}" text-anchor="middle" font-size="7" font-weight="700" fill="#F4F1EA">${k}</text>`);
-      });
-    }
-
-    return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" style="display:block; max-width: 100%;">
-      <defs>
-        <linearGradient id="pianoKeyOn" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#F2C94C"/>
-          <stop offset="100%" stop-color="#D4AF37"/>
-        </linearGradient>
-        <linearGradient id="pianoBlackOn" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#E01E2B"/>
-          <stop offset="100%" stop-color="#7A0E14"/>
-        </linearGradient>
-      </defs>
-      ${whiteNotes.join("")}
-      ${blackNotes.join("")}
-      <text x="8" y="${height - 6}" font-size="9" fill="#5A5A65" font-family="Inter" letter-spacing="1.5">PIANO</text>
-    </svg>`;
+  /** Nomor MIDI dari bentuk yang digambar, jadi yang terdengar sama dengan yang dilihat. */
+  function notes(name, instrument, k) {
+    const shape = pickShape(name, instrument, k);
+    if (!shape) return [];
+    if (instrument === "piano") return [shape[0] + 36, ...shape.map((x) => x + 48)];
+    const { tuning } = INSTRUMENTS[instrument];
+    return shape.map((f, s) => (f === null ? null : tuning[s] + f)).filter((x) => x !== null);
   }
 
-  function render(chordName, instrument) {
-    if (instrument === "piano") return renderPianoChord(chordName);
-    return renderFretboard(chordName, instrument);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+  /** Nomor jari, telunjuk 1 sampai kelingking 4. */
+  function fingering(frets, barre) {
+    const out = frets.map(() => 0);
+    let next = barre ? 2 : 1;
+    const order = frets.map((f, s) => [f, s]).filter(([f]) => f > 0 && !(barre && f === barre.fret)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, s] of order) out[s] = next++;
+    return out;
   }
 
-  function escapeHtml(s) {
-    return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  function fretboard(name, instrument, k) {
+    const frets = fretsFor(name, instrument, k);
+    if (!frets) return "";
+    const n = frets.length;
+    const down = frets.filter((f) => f > 0);
+    const max = down.length ? Math.max(...down) : 0;
+    const base = max <= 4 ? 1 : Math.min(...down);
+    const rows = Math.max(4, max - base + 1);
+    const gap = 15;
+    const row = 17;
+    const x0 = 20;
+    const y0 = 20;
+    const x = (s) => x0 + s * gap;
+    const y = (f) => y0 + (f - base + 0.5) * row;
+    const w = x(n - 1) + 14;
+    const h = y0 + rows * row + 6;
+    let g = "";
+    for (let r = 0; r <= rows; r++) g += `<path d="M${x0} ${y0 + r * row}H${x(n - 1)}" ${r === 0 && base === 1 ? 'stroke-width="3.5"' : ""}/>`;
+    for (let s = 0; s < n; s++) g += `<path d="M${x(s)} ${y0}V${y0 + rows * row}"/>`;
+    let marks = "";
+    const { barre } = fingersOf(frets);
+    const finger = fingering(frets, barre);
+    const digit = (cx, cy, v) => `<text class="dg-finger" x="${cx}" y="${cy + 3}">${v}</text>`;
+    if (barre) marks += `<rect class="dg-dot" x="${x(barre.from) - 5.5}" y="${y(barre.fret) - 5.5}" width="${(barre.to - barre.from) * gap + 11}" height="11" rx="5.5"/>` + digit((x(barre.from) + x(barre.to)) / 2, y(barre.fret), 1);
+    frets.forEach((f, s) => {
+      if (f === null) marks += `<text x="${x(s)}" y="12" class="dg-top">×</text>`;
+      else if (f === 0) marks += `<circle class="dg-open" cx="${x(s)}" cy="9" r="3.6"/>`;
+      else if (!barre || f !== barre.fret) marks += `<circle class="dg-dot" cx="${x(s)}" cy="${y(f)}" r="5.5"/>` + digit(x(s), y(f), finger[s]);
+    });
+    if (base > 1) marks += `<text x="7" y="${y(base) + 4}" class="dg-fret">${base}</text>`;
+    const spoken = frets.map((f) => (f === null ? "mati" : f)).join(" ");
+    return `<svg class="diagram" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(name)}, fret ${spoken}"><g class="dg-grid">${g}</g>${marks}</svg>`;
   }
 
-  window.KC = window.KC || {};
-  Object.assign(window.KC, { renderChordDiagram: render });
-})();
+  function keyboard(name, k) {
+    const shape = pickShape(name, "piano", k);
+    if (!shape) return "";
+    const c = chord.parse(name);
+    const flats = name[1] === "b";
+    const on = new Set(shape);
+    const white = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
+    const kw = 11;
+    let w = "";
+    let b = "";
+    white.forEach((n, i) => {
+      w += `<rect x="${1 + i * kw}" y="1" width="${kw}" height="56" class="pk-white${on.has(n) ? " on" : ""}"/>`;
+      if (![4, 11].includes(n % 12)) b += `<rect x="${1 + (i + 1) * kw - 3.5}" y="1" width="7" height="34" class="pk-black${on.has(n + 1) ? " on" : ""}"/>`;
+    });
+    // Nama nada ditulis di tuts yang ditekan
+    const label = shape.map((n) => {
+      const i = white.indexOf(n);
+      const root = n % 12 === c.root ? " root" : "";
+      const text = (flats ? chord.FLAT : chord.SHARP)[n % 12].replace("#", "♯").replace("b", "♭");
+      return i >= 0 ? `<text class="pk-name${root}" x="${1 + (i + 0.5) * kw}" y="52">${text}</text>` : `<text class="pk-name${root}" x="${1 + (white.indexOf(n - 1) + 1) * kw}" y="30">${text}</text>`;
+    }).join("");
+    return `<svg class="diagram piano" viewBox="0 0 156 58" width="156" height="58" role="img" aria-label="${esc(name)} di piano, ${shape.map((n) => chord.SHARP[n % 12]).join(" ")}">${w}${b}${label}</svg>`;
+  }
+
+  const render = (name, instrument, k) => (instrument === "piano" ? keyboard(name, k) : fretboard(name, instrument, k));
+
+  return { INSTRUMENTS, shapes, notes, fretsFor, render };
+});

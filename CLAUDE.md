@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What is KenshiChord
 
-Chordify-style AI auto-chord platform with a Japanese-samurai theme. Paste a YouTube URL → backend downloads audio → ML pipeline (BTC-ISMIR19 + faster-whisper + torchaudio MMS_FA) detects chords, transcribes lyrics, and aligns them per-word → frontend renders chord-over-lyric with romaji, transpose, tempo, metronome, and chord-diagram support.
+Two independent parts:
 
-The project is built in **phases** (FASE 0–5, see `README.md`). FASE 0 (frontend mock mode) and FASE 1 (backend skeleton + scaffold pipeline) are done. **FASE 2 is the active work** — replacing the FASE 1 placeholder pipeline with real ML. Most of the active development happens in `backend/smartfix_auto.py` (and the deprecated `smartfix_v[1-4].py` / `smart_fix.py` / `fix_song.py` / `extract_one.py` siblings — prefer `smartfix_auto.py`).
+- **`frontend/`**: the public website (Vercel + Neon). Chord and beat detection run **in the visitor's browser**; only the compact analysis is stored. This is the active product.
+- **`backend/`**: the older local Python pipeline (yt-dlp, BTC-ISMIR19, faster-whisper, MMS_FA). Not deployed, and the website does not talk to it. Prefer `smartfix_auto.py`; the `smartfix_v[1-4].py` / `smart_fix.py` / `fix_song.py` / `extract_one.py` siblings are frozen snapshots.
 
 ## Commands
 
@@ -26,13 +27,13 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 Swagger UI: `http://127.0.0.1:8000/docs`
 
-**Frontend (static, :8080):**
+**Website (:4190, static files plus `api/`):**
 ```bash
-cd frontend
-python -m http.server 8080
-# → http://127.0.0.1:8080/index.html
+cd frontend && npm install
+DATABASE_URL=... npm run migrate   # idempotent
+DATABASE_URL=... npm run dev
+npm test                           # node --test, no DB or browser needed
 ```
-The frontend auto-detects the backend at `http://127.0.0.1:8000` and falls back to mock mode (`frontend/js/mock-data.js`) if the API is unreachable.
 
 **Run the FASE 2 ML pipeline end-to-end on a single YouTube URL:**
 ```bash
@@ -54,7 +55,7 @@ curl http://127.0.0.1:8000/api/songs/<song_id>
 
 ### Lint / format / type-check
 
-There is **no enforced lint or test suite** in this repo right now. When editing Python, follow the existing style (type hints on public functions, dataclasses, f-strings, `from __future__ import annotations`). When editing JS, follow the existing IIFE-module pattern in `frontend/js/*.js` (each file is `(function () { "use strict"; ... window.KC = ... })();`).
+There is no enforced lint. `frontend/` has a small `node --test` suite (`npm test`); the Python side has none enforced. When editing Python, follow the existing style (type hints on public functions, dataclasses, f-strings, `from __future__ import annotations`). When editing JS, follow the existing IIFE-module pattern in `frontend/js/*.js` (each file is `(function () { "use strict"; ... window.KC = ... })();`).
 
 ## Reference Lyrics & Chord Override
 
@@ -141,7 +142,7 @@ Chord parsing happens in `smartfix_auto.py`:
 
 ### Two-tier rendering contract
 
-The whole app pivots on one JSON document: `render_json` stored in `songs.render_json` (TEXT column). It has this shape — see `frontend/js/mock-data.js` for the canonical example, and `SongDetail` in `backend/app/schemas.py` for the typed view:
+(Backend only. The website uses the compact analysis described under Frontend.) The Python pipeline pivots on one JSON document: `render_json` stored in `songs.render_json` (TEXT column). It has this shape — see `SongDetail` in `backend/app/schemas.py`:
 
 ```jsonc
 {
@@ -156,7 +157,7 @@ The whole app pivots on one JSON document: `render_json` stored in `songs.render
 }
 ```
 
-Anything that produces or consumes this document is the heart of the codebase. The frontend (`frontend/js/song-view.js`) renders it; the backend (`backend/app/pipeline.py` FASE 1 / `backend/smartfix_auto.py` FASE 2) produces it.
+Anything that produces or consumes this document is the heart of the codebase. The backend (`backend/app/pipeline.py` FASE 1 / `backend/smartfix_auto.py` FASE 2) produces it.
 
 ### Backend layering (`backend/app/`)
 
@@ -177,7 +178,7 @@ Anything that produces or consumes this document is the heart of the codebase. T
 This is the active development target. 8 stages, run sequentially in `main(url, reference_lyrics=None, save=True)`:
 
 1. `download_audio` — yt-dlp → WAV via ffmpeg postprocessor.
-2. `btc_detect` — shells out to `python test.py` in `backend/BTC-ISMIR19/` (subprocess, GPU if available). Returns `.lab` file with `(start, end, chord_root:modifier)` tuples. Parse via `parse_btc_lab`. Consolidate via `consolidate_btc` (root-merge adjacent identical chords, drop <0.8s noise).
+2. `btc_detect` — shells out to `python test.py` in `backend/BTC-ISMIR19/` (subprocess, GPU if available). Returns `.lab` file with `(start, end, chord_root:modifier)` tuples. Parse via `parse_btc_lab`. Consolidate via `consolidate_btc` (merge adjacent identical chords only, drop <0.8s noise; Am then A stays two chords).
 3. `transcribe_whisper` — `faster_whisper.WhisperModel("base", device=cpu|cuda, compute_type="int8")` with `word_timestamps=True` and `vad_filter=True`. Returns `[{start, end, text, words:[{word, start, end}]}]`.
 4. `try_fetch_reference_lyrics` — best-effort web fetch (kazelyrics → genius). Currently bypassed in `main()`.
 5. **Forced alignment** — `forced_align(wav, romaji_list, window_ranges=...)` using `torchaudio.pipelines.MMS_FA` (MMS Force-Aligner, vocab is a-z + `-`). This is where the active debugging lives. The function:
@@ -191,14 +192,23 @@ This is the active development target. 8 stages, run sequentially in `main(url, 
 
 ### Frontend (`frontend/`)
 
-Vanilla HTML/CSS/JS, no build step. `index.html` (home) → `library.html` (browse) → `song.html` (player). All pages share the samurai design system in `frontend/css/tokens.css` (CSS variables — colors, fonts Shippori Mincho + Inter) and `frontend/css/components.css` (buttons, cards, tags).
+Vanilla HTML/CSS/JS, no bundler. `npm run build` only copies the pinned onnxruntime-web files into `/vendor` (gitignored). Pages: `index.html`, `library.html`, `song.html?id=`. "Cari chord" is a dialog, `js/find.js`, injected on all three; any `[data-find]` element opens it.
 
-State lives on `window.KC` (set by each module on load). Key entry points:
-- `frontend/js/api.js` — `KC.api` (generate, getJob, getSong, listSongs, …). Caches the health-check result so the first 404 doesn't re-fire on every page.
-- `frontend/js/song-view.js` — the big one. Loads a song by `?id=` (numeric) or `?y=` (YouTube ID), renders section headers + bar grid + lines, owns the Web Audio metronome/chord-click synth (`chordToMidiNotes` → triangle-wave chord, sine-wave downbeat tick), wires the toolbar (transpose, speed, romaji mode off/ro/both, font scale 80–140%, sound, metronome, auto-scroll).
-- `frontend/js/sync-engine.js` — `requestAnimationFrame` loop that highlights the active line/chord given the audio playhead. Polled by `song-view.js` via `state.sync`.
-- `frontend/js/chord-utils.js` + `chord-data.js` + `chord-diagram.js` — chord parsing (`parseChord` → `{root, modifier, kind:"parsed"}`), note math (`noteToIdx`), and SVG fretboard diagrams for guitar/ukulele/piano.
-- `frontend/js/mock-data.js` — 2 public-domain Japanese songs (Soran Bushi, Sakura Sakura) + romaji injector (`kanaToRomaji` heuristic with manual overrides for the demo songs). Mock library has 8 entries.
+- **`js/engine/`** (UMD, runs in workers and in Node): `dsp.js` = CQT and log-mel matching the features the models were trained on; `analyze.js` = `runOp` (one unit of heavy work) and `analyze(y, exec, onProgress)`; `worker.js` = thin wrapper. `runMelody` turns Basic Pitch output into one melody line. `lyrics-worker.js` is a module worker running Whisper through transformers.js from jsdelivr. `js/detect.js` decodes audio and spreads ops over a worker pool. ONNX runs single-threaded per worker on purpose: threaded WASM needs COOP/COEP headers, which would break the YouTube embed.
+- **Analysis format** (stored in `songs.analysis`): `{v:1, duration, bpm, key:"F# major", time_sig, beats:[sec], downbeats:[beat index], chords:[[beat index, name]]}`. Chord names use sharps and the 14 qualities in `TONES` (`chord-utils.js`), or `N`. `api/_lib/validate.js` rebuilds it field by field; change both together and bump `v`.
+- **Melody** (`songs.melody`): `[[start sec, length sec, midi], ...]` or null for songs saved before it existed. Posting the same file again fills it in.
+- **Own lyrics** (`songs.own_lyrics`): `[{t, end?, words:[{w, r?, t?}]}]`, pasted, transcribed or tapped by the uploader. They may be copyrighted, so the API returns them only with the edit key. `js/align.js` (no DOM) times them.
+- **`js/sheet.js`**: analysis + timed lyrics → blocks (`line` or `bars`). Both hold bars of beats, and every beat belongs to exactly one block. A lyric line's beats carry the words that start there, so `drawLine` puts each chord name on the beat where it changes. No DOM.
+- **`js/song.js`** renders and follows playback, **`js/player.js`** has `SynthSource` (flute melody, chords voiced as guitar, ukulele or piano, taiko beats, scheduled in Web Audio). `js/arrange.js` (no DOM) cleans the melody and decides when chords are strummed. The chosen instrument and chord shape drive the diagram, the chord card and the sound together, through `diagram.shapes` and `diagram.notes`. Play modes (`MODES` in `song.js`: band, melody, chords, click, silent) are presets of `SynthSource.parts`; YouTube is a separate source. `Clicker` in `player.js` does the count-in and the metronome over a video. Everything except the YouTube video is synth: never play the visitor's file.
+- **YouTube links** (`find.js`): a stored song opens directly; otherwise the dialog embeds the video, `js/titles.js` (no DOM) guesses title and artist, and LRCLIB lyrics follow the video. Chords need audio, so the visitor picks a file or lets the page listen through the microphone while the video plays. The recording pauses with the video and `lead` pads its start, so beat times equal video times.
+- **Languages** (`js/i18n.js`): Indonesian source strings are the keys, `say(text, vars)` gives English or Japanese, `apply(root)` translates static HTML. Every new visible string needs a row in `ROWS`; `tests/i18n.test.js` checks. Choice in `localStorage["kc.lang"]`, `?lang=en|ja|id` also works, default Indonesian.
+- **Lyric timing**: LRCLIB copies the same stamps onto versions of other lengths, so `align.origin` finds the version a lyric was really timed for. If it differs from the song (or the Whisper model is already cached) the vocals are transcribed and `align.fit` finds the shift, which may change mid-song but never moves a line before the previous one (repeated choruses used to swap), plus word times. `songs.lyric_timing` stores numbers only, one row per LRC line. The Save button may be pressed while this runs, saving then waits for it. atar wants as few steps as possible here.
+- **`js/practice.js`**: three built-in progressions, opened as `song.html?id=latihan-...`, no database.
+- **`js/chord-diagram.js`** finds fingerings by search, so every detectable chord has a shape; `COMMON` holds the customary ones.
+- **`api/`**: Vercel functions. Anyone can POST a song (40 per IP hash per day); PATCH/DELETE need the edit token kept in the uploader's localStorage, or `ADMIN_TOKEN`.
+- **Models** are immutable-cached: a changed model needs a new file name.
+
+Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: white and blue in light mode, black and red in dark mode (tokens at the top of `css/style.css`; `--field` is the solid colour and means "here, now"), Dela Gothic One for titles, Zen Kaku Gothic New for the rest. Real museum photos of a yoroi armour and a katana (The Met, public domain, credited in the footer). atar asked for armour and sword only, never a person or face, and rejected illustrated samurai and generic layouts as AI slop. No card grids, crests or decorative fills.
 
 ### Key gotchas
 
@@ -208,5 +218,4 @@ State lives on `window.KC` (set by each module on load). Key entry points:
 - **MMS_FA expects lowercase a-z + `-` only.** Kanji/hiragana must be converted to romaji first; chars not in `bundle.get_dict()` (29 entries) are silently skipped and produce `None` spans, which `interpolate_missing` then has to fill.
 - **Windows are capped at 25s.** Anything longer gets split; the last window can be <25s and that's fine.
 - **GPU vs CPU**: `_mms()` forces `.to("cpu")` because the aligner is small and CPU is fast enough; demucs/BTC still auto-select GPU when available.
-- **Frontend mock fallback**: if `KC.api.isAvailable()` returns false (network error, CORS, 5xx), `song-view.js` calls `getMockSong(youtube_id)` from `mock-data.js`. So you can develop the UI without the backend running.
 - **Deprecated pipeline files**: `smartfix_v[1-4].py`, `smart_fix.py`, `fix_song.py`, `extract_one.py` are snapshots from prior debugging sessions. Do not edit them — `smartfix_auto.py` is the canonical FASE 2 entry point.

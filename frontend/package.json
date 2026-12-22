@@ -1,0 +1,20 @@
+{
+  "name": "kenshi-chord-web",
+  "private": true,
+  "description": "KenshiChord versi browser. Deteksi chord jalan di perangkat pengunjung.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/vendor.js && node scripts/dev.js",
+    "migrate": "node scripts/migrate.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "@sglkc/kuromoji": "^1.1.0",
+    "wanakana": "^5.3.1"
+  },
+  "devDependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

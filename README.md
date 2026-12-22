@@ -1,18 +1,43 @@
 # 剣士コード KenshiChord
 
-> **Listen. Detect. Play.** — AI auto-chord platform bergaya **Chordify** dengan tema **samurai Jepang**.
-> Tempel link YouTube → sistem otomatis menghasilkan **chord + lirik ter-sync timing-nya**, lengkap dengan **romaji** untuk pengguna non-Jepang.
+> Pilih file lagu, dapat lembar chord yang jalan bareng lagunya, lengkap dengan lirik dan romaji.
 
+Ada dua bagian yang berdiri sendiri.
+
+| Bagian | Isi | Jalan di |
+|---|---|---|
+| `frontend/` | Situs web. Deteksi chord dan ketukan terjadi di browser pengunjung, hasilnya disimpan di Neon | Vercel |
+| `backend/` | Pipeline Python lama (yt-dlp, BTC, Whisper, MMS_FA) untuk eksperimen di komputer sendiri | Lokal |
+
+## Situs web (`frontend/`)
+
+```bash
+cd frontend
+npm install
+export DATABASE_URL=...   # Neon
+npm run migrate           # sekali saja, aman diulang
+npm run dev               # http://localhost:4190
+npm test
 ```
-┌──────────────────────────────────────────────────────────┐
-│  FASE 0  → Frontend samurai siap pakai (mock mode)      │
-│  FASE 1  → Backend FastAPI + cache + scaffold pipeline  │
-│  FASE 2  → Real ML (BTC + Whisper + MMS_FA) ✅ wired    │
-│  FASE 3  → Integrasi & final polish                     │
-│  FASE 4  → Production hardening                          │
-│  FASE 5  → Tes nyata pertama                            │
-└──────────────────────────────────────────────────────────┘
-```
+
+Alurnya
+
+1. `js/detect.js` membaca file jadi mono 22.05 kHz lalu membaginya ke beberapa Web Worker.
+2. `js/engine/` menghitung CQT dan log-mel, menjalankan BTC (chord) Beat This! (ketukan), dan Basic Pitch (melodi) lewat ONNX Runtime WASM, lalu menyusun chord per ketukan, bar, nada dasar, dan tempo.
+3. `POST /api/songs` menyimpan chord, ketukan, melodi, dan lirik sendiri kalau ada (puluhan KB per lagu). Audio tidak pernah dikirim atau disimpan. File yang sama langsung ketemu lewat sidik SHA-256.
+4. `song.html` menampilkan lembar chord dan memainkannya ulang dengan synth. Melodinya suling, chordnya mengikuti alat musik yang dipilih. Menekan chord membuka bentuk jarinya. Video YouTube yang ditautkan bisa dipakai sebagai gantinya.
+5. Lirik dicari di LRCLIB. Kalau waktunya dibuat untuk versi lain, atau teksnya ditempel sendiri, vokalnya didengarkan Whisper di browser lalu liriknya dipaskan sampai per kata. Di halaman lagu juga bisa dipaskan dengan memencet baris yang sedang dinyanyikan. Lirik sendiri hanya dikirim balik ke pemegang kunci edit.
+
+YouTube tidak mengizinkan browser membaca suara videonya, jadi link YouTube membuka lagu yang sudah ada di koleksi. Kalau belum ada, videonya langsung tampil bareng liriknya, dan chordnya dibuat dari file lagu atau dari suara videonya yang didengar lewat mikrofon.
+
+Mode mainnya ada band, melodi, iringan, metronom, dan senyap. Semuanya synth, file pengunjung tidak pernah diputar.
+
+Variabel di Vercel yaitu `DATABASE_URL`, `IP_SALT` (acak, untuk batas simpan harian), dan `ADMIN_TOKEN` (kunci untuk mengubah atau menghapus lagu apa pun lewat header `X-Edit-Token`).
+Deploy dengan `npx vercel deploy --prod` dari folder `frontend/`.
+
+Lima lagu awal adalah lagu domain publik. Rekamannya dibuat sendiri oleh `scripts/make-songs.py`, lalu dideteksi dan dimasukkan oleh `scripts/seed.js`.
+
+Lisensi model ada di `frontend/models/README.md`.
 
 ---
 
@@ -20,13 +45,16 @@
 
 ```
 chord/
-├── frontend/                   ← HTML/CSS/JS samurai (FASE 0)
-│   ├── index.html              Home / Landing
-│   ├── song.html               Song View (Chordify-style)
-│   ├── library.html            Library / Browse
-│   ├── css/                    Design system samurai
-│   ├── js/                     Mock data + sync + transposer + diagram + API wrapper
-│   └── assets/                 Logo SVG, hinomaru, favicon
+├── frontend/                   ← Situs web di Vercel
+│   ├── index.html              Pilih file, deteksi, simpan
+│   ├── song.html               Lembar chord
+│   ├── library.html            Koleksi
+│   ├── css/style.css           Semua gaya
+│   ├── js/                     Deteksi (engine/), lembar chord, pemutar, diagram
+│   ├── api/                    Fungsi Vercel (songs, youtube, romaji)
+│   ├── models/                 BTC dan Beat This! dalam ONNX
+│   ├── db/schema.sql           Skema Neon
+│   └── scripts/                Vendor, migrasi, isi awal, server lokal
 ├── backend/                    ← Python FastAPI (FASE 1)
 │   ├── app/
 │   │   ├── main.py             FastAPI app + CORS + mount routes
@@ -107,28 +135,6 @@ on the next run.
 
 ---
 
-## 🗡️ FASE 0 — Frontend Samurai ✅
-
-Mock mode (no backend needed). Tinggal buka `frontend/index.html` di browser atau serve via:
-
-```bash
-cd frontend && python -m http.server 8000
-```
-
-**Fitur lengkap** (lihat `frontend/_screens/` untuk screenshot):
-- Hero samurai, library preview, CTA
-- Song View ala Chordify (chord-over-lyric, bar grid, sync highlight, auto-scroll)
-- Romaji 3-mode (Off / Romaji only / 両方)
-- Font size adjuster (80%–140%)
-- Transpose −/+
-- Speed playback 0.5×–1.5×
-- Sound toggle (chord click + auto-play on chord change)
-- Metronome toggle (BPM-based, sampai akhir lagu)
-- Chord diagram SVG (gitar/ukulele/piano)
-- Section jump, auto-scroll, responsive
-
----
-
 ## ⚡ FASE 1 — Backend Skeleton ✅
 
 **Stack:** FastAPI + SQLAlchemy 2.0 + Pydantic v2 + yt-dlp + BackgroundTasks
@@ -156,15 +162,6 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Backend listen di `http://127.0.0.1:8000`. Swagger UI: `http://127.0.0.1:8000/docs`
-
-#### 3. Start frontend (terminal lain)
-```bash
-cd frontend
-python -m http.server 8080
-# buka http://127.0.0.1:8080/index.html
-```
-
-Frontend auto-detect backend di `http://127.0.0.1:8000`. Kalau backend down, otomatis fallback ke mock mode (lihat frontend).
 
 ### API Endpoints
 
@@ -268,31 +265,6 @@ curl -X POST -H "Content-Type: application/json" \
   http://127.0.0.1:8000/api/songs/generate
 # {"cached":true,"song_id":1,"song":{...}}
 ```
-
----
-
-## 📂 File Penting untuk Dipelajari Dulu
-
-Urutan bacaan kalau baru masuk codebase:
-
-1. [frontend/css/tokens.css](frontend/css/tokens.css) — design system
-2. [frontend/js/mock-data.js](frontend/js/mock-data.js) — struktur `render_json` (APPENDIX A)
-3. [frontend/js/api.js](frontend/js/api.js) — backend wrapper (FASE 1)
-4. [frontend/js/song-view.js](frontend/js/song-view.js) — render lyric + chord + bar grid, wire toolbar
-5. [backend/app/main.py](backend/app/main.py) — FastAPI entrypoint
-6. [backend/app/models.py](backend/app/models.py) — DB schema
-7. [backend/app/pipeline.py](backend/app/pipeline.py) — pipeline orchestrator (FASE 2 target)
-8. [backend/app/metadata.py](backend/app/metadata.py) — yt-dlp wrapper
-
----
-
-## 📜 Lisensi Mock Data
-
-Lagu di mock data:
-- **Soran Bushi** — Japanese traditional, **public domain**
-- **Sakura Sakura** — Japanese folk, **public domain**
-
-Logo, design system, dan kode: © KenshiChord 2026.
 
 ---
 

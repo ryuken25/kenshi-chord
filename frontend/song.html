@@ -2,207 +2,179 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Song — KenshiChord</title>
-  <meta name="description" content="Chord + lirik tersinkronisasi. Transpose, diagram chord, auto-scroll." />
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-  <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/components.css" />
-  <link rel="stylesheet" href="css/layout.css" />
-  <link rel="stylesheet" href="css/song.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lembar chord, Kenshi Chord</title>
+  <meta name="description" content="Lembar chord yang jalan bareng lagunya." />
+  <meta name="theme-color" content="#1746c7" />
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="/js/i18n.js"></script>
+  <script src="/js/theme.js"></script>
 </head>
 <body>
-  <span class="corner-mark tl"></span>
-  <span class="corner-mark tr"></span>
-  <span class="corner-mark bl"></span>
-  <span class="corner-mark br"></span>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Kenshi Chord, ke beranda"><img src="/assets/favicon.svg" alt="" width="30" height="30" /><span>Kenshi Chord</span></a>
+      <nav aria-label="Utama">
+        <button type="button" class="cta" data-find>Cari chord</button>
+        <a href="/library.html">Koleksi</a>
+        <button type="button" id="theme-btn"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg><span>Gelap</span></button>
+        <select id="lang" aria-label="Bahasa"><option value="id" lang="id">ID</option><option value="en" lang="en">EN</option><option value="ja" lang="ja">JP</option></select>
+      </nav>
+    </div>
+  </header>
 
-  <div class="page">
-    <header class="site-header">
-      <div class="container header-inner">
-        <a class="brand" href="index.html">
-          <img class="brand-logo" src="assets/logo.svg" alt="" />
-        </a>
-        <nav class="nav" aria-label="Primary">
-          <a href="index.html">Home</a>
-          <a href="library.html">Library</a>
-          <a class="active" href="song.html">Song</a>
-        </nav>
+  <main class="wrap song-page" id="page">
+    <div class="song-head">
+      <div>
+        <h1 id="title">Memuat lagu</h1>
+        <p class="muted" id="artist"></p>
+        <div class="meta" id="meta"></div>
       </div>
-    </header>
-
-    <main>
-      <div class="container" style="padding-top: var(--s-5);">
-        <!-- ============ SONG HEADER ============ -->
-        <header class="song-header">
-          <div class="song-meta">
-            <div class="crumbs">
-              <a href="library.html">Library</a>
-              <span>›</span>
-              <span id="crumb-artist">Artist</span>
-            </div>
-            <div>
-              <h1 id="song-title">Loading…</h1>
-              <div class="artist" id="song-artist">—</div>
-            </div>
-            <div class="row" id="song-tags">
-              <span class="badge badge-ai">AI Generated</span>
-              <span class="badge badge-gold"><span class="mono" id="tag-key">—</span> Key</span>
-              <span class="badge"><span class="mono" id="tag-bpm">—</span> BPM</span>
-              <span class="badge"><span class="mono" id="tag-capo">Capo 0</span></span>
-              <span class="badge"><span class="mono" id="tag-time">4/4</span></span>
-              <span class="badge"><span class="jp" id="tag-lang">—</span></span>
-            </div>
-          </div>
-
-          <div class="player-wrap">
-            <div id="yt-player" class="player-fallback" aria-hidden="true">
-              <span class="icon" aria-hidden="true">▶</span>
-              <div>
-                <strong>Player YouTube</strong>
-                <p class="muted" style="margin-top: 4px;">Akan muncul di sini saat backend aktif.</p>
-                <p class="muted" style="font-size: 11px;">Mock mode: gunakan tombol Play di toolbar untuk simulasi.</p>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <!-- ============ TOOLBAR ============ -->
-        <div class="song-toolbar">
-          <div class="container" style="padding: 0;">
-            <div class="toolbar">
-              <!-- Play controls -->
-              <div class="toolbar-group">
-                <button class="btn btn-gold" id="btn-play" aria-label="Play / pause">
-                  <span id="play-icon">▶</span>
-                  <span id="play-label">Play</span>
-                </button>
-                <button class="btn btn-ghost btn-sm" id="btn-restart" aria-label="Restart">↺</button>
-              </div>
-
-              <div class="toolbar-group">
-                <span class="toolbar-label">Transpose</span>
-                <div class="transpose-control">
-                  <button id="tr-minus" aria-label="Down">−</button>
-                  <span class="val" id="tr-val">0</span>
-                  <button id="tr-plus" aria-label="Up">+</button>
-                </div>
-                <button class="btn btn-ghost btn-sm" id="tr-reset" title="Reset transpose">reset</button>
-              </div>
-
-              <div class="toolbar-group">
-                <span class="toolbar-label">Speed</span>
-                <div class="segmented" id="speed-seg" role="group" aria-label="Playback speed">
-                  <button data-speed="0.5">0.5×</button>
-                  <button data-speed="0.75">0.75×</button>
-                  <button data-speed="1" class="active">1×</button>
-                  <button data-speed="1.25">1.25×</button>
-                  <button data-speed="1.5">1.5×</button>
-                </div>
-              </div>
-
-              <div class="toolbar-group">
-                <span class="toolbar-label">Ukuran</span>
-                <div class="transpose-control">
-                  <button id="fs-minus" aria-label="Kecilkan font">−</button>
-                  <span class="val" id="fs-val" style="cursor: pointer;" title="Reset">100%</span>
-                  <button id="fs-plus" aria-label="Besarkan font">+</button>
-                </div>
-              </div>
-
-              <div class="toolbar-group">
-                <span class="toolbar-label">Instrumen</span>
-                <div class="segmented" id="instr-seg" role="group" aria-label="Instrument">
-                  <button data-instr="guitar" class="active" title="Gitar">🎸</button>
-                  <button data-instr="ukulele" title="Ukulele">🎶</button>
-                  <button data-instr="piano" title="Piano">🎹</button>
-                </div>
-              </div>
-
-              <div class="toolbar-group">
-                <span class="toolbar-label">Romaji</span>
-                <div class="segmented" id="romaji-seg" role="group" aria-label="Romaji mode">
-                  <button data-romaji="off" class="active" title="Sembunyikan romaji">Off</button>
-                  <button data-romaji="ro" title="Hanya tampilkan romaji">Romaji</button>
-                  <button data-romaji="both" title="Tampilkan keduanya">両方</button>
-                </div>
-              </div>
-
-              <div class="toolbar-group" style="border-right: 0;">
-                <label class="toolbar-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                  Chord
-                  <span class="switch"><input type="checkbox" id="opt-chord" checked /><span class="slider"></span></span>
-                </label>
-                <label class="toolbar-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                  Sound
-                  <span class="switch"><input type="checkbox" id="opt-sound" /><span class="slider"></span></span>
-                </label>
-                <label class="toolbar-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                  Metro
-                  <span class="switch"><input type="checkbox" id="opt-metronome" /><span class="slider"></span></span>
-                </label>
-                <label class="toolbar-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                  Auto-scroll
-                  <span class="switch"><input type="checkbox" id="opt-autoscroll" checked /><span class="slider"></span></span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- ============ MAIN GRID: viewer + sidebar ============ -->
-        <div class="song-body">
-          <article class="viewer" id="viewer" aria-label="Chord and lyric viewer">
-            <div class="empty-state">
-              <div class="loader-sword" aria-hidden="true"></div>
-              <h3>Memuat lirik &amp; chord…</h3>
-            </div>
-          </article>
-
-          <aside class="song-sidebar">
-            <div class="diagram-card">
-              <div class="diagram-card-head">
-                <h3 id="diagram-instr-label">Gitar</h3>
-                <span class="now" id="diagram-chord-name">—</span>
-              </div>
-              <div class="diagram-svg-wrap" id="diagram-svg">
-                <div class="diagram-empty">
-                  <span class="icon" aria-hidden="true">🎸</span>
-                  <span>Pilih chord apa pun untuk melihat diagramnya</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="section-list">
-              <h4>Section</h4>
-              <div id="section-buttons" style="display: contents;">
-                <!-- generated by song-view.js -->
-              </div>
-            </div>
-          </aside>
-        </div>
+      <div class="tabs" id="instrument" role="group" aria-label="Alat musik">
+        <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
       </div>
-    </main>
+    </div>
+    <div class="notice" id="notice" hidden>
+      <p id="notice-text"></p>
+      <button class="btn" type="button" data-find>Pilih file</button>
+    </div>
+    <div class="notice" id="sync" hidden>
+      <p id="sync-text"></p>
+      <div class="row"><button class="btn btn-main" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button></div>
+    </div>
+    <input type="file" id="fit-file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac,.aac" aria-label="File lagu untuk mencocokkan lirik" hidden />
+    <div class="layout" id="layout" hidden>
+      <article class="sheet" id="sheet" aria-label="Lembar chord"></article>
+      <aside class="side" aria-label="Bentuk chord">
+        <div class="yt" id="yt-box" hidden></div>
+        <div class="now" id="now"></div>
+        <div class="shapes" id="shapes"></div>
+      </aside>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="wrap">
+      <p>Kenshi Chord memakai model terbuka BTC-ISMIR19, Beat This!, Basic Pitch, dan Whisper. Lirik dicari di LRCLIB. Chord dan melodi dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
+      <p>Foto <a href="https://www.metmuseum.org/art/collection/search/23025">zirah yoroi</a> dan <a href="https://www.metmuseum.org/art/collection/search/24630">katana</a> dari The Metropolitan Museum of Art, domain publik.</p>
+    </div>
+  </footer>
 
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-bottom" style="border-top: 0; padding-top: 0;">
-          <span>© 2026 KenshiChord</span>
-          <span class="copy jp">剣士コード</span>
-        </div>
+  <div class="dock" id="dock" hidden>
+    <div class="wrap">
+      <button class="play" id="play" type="button" aria-label="Mainkan"></button>
+      <div class="seek">
+        <span id="t-now">0:00</span>
+        <div class="track" id="seek-track"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" /></div>
+        <span id="t-end">0:00</span>
       </div>
-    </footer>
+      <div class="dock-tools">
+        <div class="step" role="group" aria-label="Transpose">
+          <span>Nada</span>
+          <button type="button" id="tr-down" aria-label="Turun setengah nada">−</button><output id="tr-val">0</output><button type="button" id="tr-up" aria-label="Naik setengah nada">+</button>
+        </div>
+        <button class="btn" type="button" id="open-mode" aria-haspopup="dialog"><span>Mode</span><b id="mode-now"></b></button>
+        <button class="btn" type="button" id="loop">Ulangi</button>
+        <button class="btn" type="button" id="open-settings">Atur</button>
+        <button class="btn" type="button" id="open-lyrics">Lirik</button>
+      </div>
+    </div>
   </div>
 
-  <!-- Scripts -->
-  <script src="js/mock-data.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/main.js"></script>
-  <script src="js/chord-data.js"></script>
-  <script src="js/chord-utils.js"></script>
-  <script src="js/chord-diagram.js"></script>
-  <script src="js/sync-engine.js"></script>
-  <script src="js/song-view.js"></script>
+  <div class="card" id="card" role="dialog" aria-labelledby="card-name" hidden>
+    <div class="card-head"><h2 id="card-name"></h2><button class="link" type="button" id="card-close">Tutup</button></div>
+    <p class="muted small" id="card-full"></p>
+    <div class="tabs" id="card-instrument" role="group" aria-label="Alat musik">
+      <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
+    </div>
+    <div class="card-pic" id="card-pic"></div>
+    <div class="card-turn">
+      <button type="button" id="card-prev" aria-label="Bentuk sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="card-count" aria-live="polite"></span>
+      <button type="button" id="card-next" aria-label="Bentuk berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <button class="btn" type="button" id="card-play">Dengar</button>
+  </div>
+
+  <section class="tap" id="tap" aria-label="Ketuk waktu lirik" hidden>
+    <div class="wrap">
+      <p class="tap-info"><span id="tap-count"></span><span class="only-mouse">Bisa juga pakai spasi</span></p>
+      <p class="tap-now" id="tap-now" aria-live="polite"></p>
+      <p class="tap-next" id="tap-next"></p>
+      <button class="btn btn-main tap-hit" type="button" id="tap-hit">Mulai</button>
+      <div class="row"><button class="btn" type="button" id="tap-back">Ulangi baris terakhir</button><button class="btn" type="button" id="tap-save">Simpan</button><button class="btn" type="button" id="tap-stop">Batal</button></div>
+    </div>
+  </section>
+
+  <dialog id="mode" aria-labelledby="mode-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="mode-h">Mode main</h2><button class="btn btn-small" type="button" data-close>Tutup</button></div>
+      <div class="pick" id="mode-list"></div>
+      <div class="opts" id="mode-extra"></div>
+    </div>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="settings-h">Atur tampilan</h2><button class="btn btn-small" type="button" data-close>Tutup</button></div>
+      <div class="opts" id="opts"></div>
+      <div id="owner" hidden>
+        <hr />
+        <form id="edit" class="opts" novalidate>
+          <label class="field">Judul lagu <input id="e-title" maxlength="200" /></label>
+          <label class="field">Penyanyi <input id="e-artist" maxlength="200" /></label>
+          <label class="field">Link YouTube <input id="e-yt" type="url" inputmode="url" placeholder="https://youtu.be/..." /><small>Videonya dipakai sebagai pemutar untuk orang lain.</small></label>
+          <p class="error" id="edit-error" role="alert" hidden></p>
+          <div class="row"><button class="btn btn-main">Simpan perubahan</button><button class="btn" type="button" id="delete">Hapus lagu</button></div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="lyrics" aria-labelledby="lyrics-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="lyrics-h">Lirik</h2><button class="btn btn-small" type="button" data-close>Tutup</button></div>
+      <form id="lyric-form" class="opts" novalidate>
+        <label class="field">Judul <input id="l-title" maxlength="200" /></label>
+        <label class="field">Penyanyi <input id="l-artist" maxlength="200" /></label>
+        <button class="btn">Cari lirik</button>
+      </form>
+      <p class="muted" id="lyric-status" role="status"></p>
+      <div id="l-sync" class="stack" hidden>
+        <p class="small">Liriknya meleset? Pilih file lagunya, nanti dipaskan otomatis.</p>
+        <div class="row"><button class="btn" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button></div>
+      </div>
+      <div class="pick" id="lyric-list"></div>
+      <details id="l-own">
+        <summary>Tulis atau tempel lirik sendiri</summary>
+        <form id="own-form" class="opts" novalidate>
+          <label class="field"><span class="sr">Teks lirik</span><textarea id="l-text" rows="8" placeholder="Satu baris lirik per baris"></textarea></label>
+          <p class="muted small" id="l-where"></p>
+          <div class="row"><button class="btn">Simpan lirik</button></div>
+        </form>
+      </details>
+      <button class="btn" type="button" id="l-tap" hidden>Ketuk waktu tiap baris</button>
+    </div>
+  </dialog>
+
+  <script>KC.i18n.page();</script>
+  <script src="/js/chord-utils.js"></script>
+  <script src="/js/chord-diagram.js"></script>
+  <script src="/js/sheet.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/list.js"></script>
+  <script src="/js/arrange.js"></script>
+  <script src="/js/player.js"></script>
+  <script src="/js/titles.js"></script>
+  <script src="/js/practice.js"></script>
+  <script src="/js/engine/dsp.js"></script>
+  <script src="/js/engine/analyze.js"></script>
+  <script src="/js/align.js"></script>
+  <script src="/js/detect.js"></script>
+  <script src="/js/song.js"></script>
+  <script src="/js/find.js"></script>
 </body>
 </html>

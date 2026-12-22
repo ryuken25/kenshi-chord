@@ -531,7 +531,7 @@ def simplify_chord(c):
     root, mod = c.split(":", 1)
     t = {"maj":"","min":"m","maj7":"maj7","min7":"m7","7":"7",
          "maj6":"6","min6":"m6","sus2":"sus2","sus4":"sus4",
-         "dim":"dim","aug":"aug","hdim7":"m7b5","minmaj7":"mM7",
+         "dim":"dim","aug":"aug","dim7":"dim7","hdim7":"m7b5","minmaj7":"mM7",
          "maj9":"maj7","min9":"m7","9":"7"}
     return root + t.get(mod, "")
 
@@ -543,9 +543,9 @@ def consolidate_btc(btc_segs, min_dur=0.8):
     simp = [(s, e, simplify_chord(c)) for s, e, c in btc_segs]
     merged = []
     for s, e, c in simp:
-        if merged and root_of(merged[-1][2]) == root_of(c):
-            ps, pe, pc = merged[-1]
-            merged[-1] = (ps, e, pc if len(pc) <= len(c) else c)
+        # Hanya chord yang persis sama yang digabung. Am lalu A itu dua chord berbeda.
+        if merged and merged[-1][2] == c:
+            merged[-1] = (merged[-1][0], e, c)
         else:
             merged.append((s, e, c))
     result = []
@@ -556,7 +556,7 @@ def consolidate_btc(btc_segs, min_dur=0.8):
         else: result.append((s, e, c))
     final = []
     for s, e, c in result:
-        if final and root_of(final[-1][2]) == root_of(c):
+        if final and final[-1][2] == c:
             final[-1] = (final[-1][0], e, final[-1][2])
         else: final.append((s, e, c))
     return final
