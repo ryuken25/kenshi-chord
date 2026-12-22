@@ -41,14 +41,10 @@
   ];
 
   function movable(c) {
-    let best = null;
-    for (const { string, shapes } of MOVABLE) {
-      const shape = shapes[c.quality];
-      if (!shape) continue;
+    return MOVABLE.filter(({ shapes }) => shapes[c.quality]).map(({ string, shapes }) => {
       const fret = (c.root - (string % 12) + 12) % 12;
-      if (fret <= 8 && (!best || fret < best.fret)) best = { fret, frets: [...shape].map((x) => (x === "x" ? null : +x + fret)) };
-    }
-    return best && best.frets;
+      return { fret, frets: [...shapes[c.quality]].map((x) => (x === "x" ? null : +x + fret)) };
+    }).filter((x) => x.fret <= 10).sort((a, b) => a.fret - b.fret).map((x) => x.frets);
   }
 
   /** Berapa jari yang dipakai. Fret terendah boleh ditekan satu jari (barre). */
@@ -72,8 +68,11 @@
     const tones = chord.TONES[c.quality].map((t) => (t + c.root) % 12);
     // Kuint boleh hilang kalau chordnya empat nada
     const needed = tones.filter((_, i) => !(tones.length === 4 && chord.TONES[c.quality][i] === 7));
+    // Satu bentuk paling enak untuk tiap posisi tangan
+    const found = [];
     let best = null;
     for (let pos = 1; pos <= 10; pos++) {
+      best = null;
       const options = tuning.map((open) => {
         const list = [null];
         for (const f of [0, pos, pos + 1, pos + 2, pos + 3]) if (tones.includes((open + f) % 12)) list.push(f);
@@ -91,8 +90,9 @@
         }
       };
       walk(0);
+      if (best) found.push(best);
     }
-    return best && best.frets;
+    return found;
 
     function consider(frets, pos) {
       const played = frets.map((f, s) => (f === null ? null : tuning[s] + f)).filter((n) => n !== null);
@@ -113,21 +113,63 @@
   }
 
   const memo = new Map();
-  function fretsFor(name, instrument) {
+  const low = (frets) => { const down = frets.filter((f) => f > 0); return down.length ? Math.min(...down) : 0; };
+
+  /** Semua posisi yang enak dimainkan. Yang pertama adalah yang paling umum. */
+  function shapes(name, instrument) {
     const c = chord.parse(name);
-    if (!c) return null;
+    if (!c) return [];
     const id = instrument + c.root + ":" + c.quality;
-    if (!memo.has(id)) {
+    if (memo.has(id)) return memo.get(id);
+    let list;
+    if (instrument === "piano") {
+      const tones = chord.TONES[c.quality].map((t) => c.root + t);
+      list = tones.map((_, k) => {
+        const keys = tones.map((t, i) => (i < k ? t + 12 : t)).sort((a, b) => a - b);
+        return keys[0] >= 12 ? keys.map((x) => x - 12) : keys;
+      }).filter((keys) => keys[keys.length - 1] < 24);
+    } else {
+      const found = search(name, instrument);
       const known = COMMON[instrument][chord.SHARP[c.root] + c.quality];
-      memo.set(id, known ? [...known].map((x) => (x === "x" ? null : +x)) : (instrument === "guitar" && movable(c)) || search(name, instrument));
+      const barre = instrument === "guitar" ? movable(c) : [];
+      const first = known ? [...known].map((x) => (x === "x" ? null : +x)) : (barre[0] && low(barre[0]) <= 8 ? barre[0] : [...found].sort((a, b) => a.cost - b.cost)[0].frets);
+      list = [first];
+      // Senar kosong di tengah posisi tinggi sulit dimainkan, jadi dilewati
+      const rest = found.map((x) => x.frets).filter((f) => low(f) < 4 || !f.includes(0));
+      for (const frets of [...barre, ...rest]) {
+        const same = list.some((x) => String(x) === String(frets) || Math.abs(low(x) - low(frets)) < 2);
+        if (!same && list.length < 5) list.push(frets);
+      }
+      list = [first, ...list.slice(1).sort((a, b) => low(a) - low(b))];
     }
-    return memo.get(id);
+    memo.set(id, list);
+    return list;
+  }
+  const pickShape = (name, instrument, k) => { const list = shapes(name, instrument); return list[k || 0] || list[0] || null; };
+  const fretsFor = (name, instrument, k) => pickShape(name, instrument, k);
+
+  /** Nomor MIDI dari bentuk yang digambar, jadi yang terdengar sama dengan yang dilihat. */
+  function notes(name, instrument, k) {
+    const shape = pickShape(name, instrument, k);
+    if (!shape) return [];
+    if (instrument === "piano") return [shape[0] + 36, ...shape.map((x) => x + 48)];
+    const { tuning } = INSTRUMENTS[instrument];
+    return shape.map((f, s) => (f === null ? null : tuning[s] + f)).filter((x) => x !== null);
   }
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
-  function fretboard(name, instrument) {
-    const frets = fretsFor(name, instrument);
+  /** Nomor jari, telunjuk 1 sampai kelingking 4. */
+  function fingering(frets, barre) {
+    const out = frets.map(() => 0);
+    let next = barre ? 2 : 1;
+    const order = frets.map((f, s) => [f, s]).filter(([f]) => f > 0 && !(barre && f === barre.fret)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, s] of order) out[s] = next++;
+    return out;
+  }
+
+  function fretboard(name, instrument, k) {
+    const frets = fretsFor(name, instrument, k);
     if (!frets) return "";
     const n = frets.length;
     const down = frets.filter((f) => f > 0);
@@ -147,21 +189,25 @@
     for (let s = 0; s < n; s++) g += `<path d="M${x(s)} ${y0}V${y0 + rows * row}"/>`;
     let marks = "";
     const { barre } = fingersOf(frets);
-    if (barre) marks += `<rect class="dg-dot" x="${x(barre.from) - 5.5}" y="${y(barre.fret) - 5.5}" width="${(barre.to - barre.from) * gap + 11}" height="11" rx="5.5"/>`;
+    const finger = fingering(frets, barre);
+    const digit = (cx, cy, v) => `<text class="dg-finger" x="${cx}" y="${cy + 3}">${v}</text>`;
+    if (barre) marks += `<rect class="dg-dot" x="${x(barre.from) - 5.5}" y="${y(barre.fret) - 5.5}" width="${(barre.to - barre.from) * gap + 11}" height="11" rx="5.5"/>` + digit((x(barre.from) + x(barre.to)) / 2, y(barre.fret), 1);
     frets.forEach((f, s) => {
       if (f === null) marks += `<text x="${x(s)}" y="12" class="dg-top">×</text>`;
       else if (f === 0) marks += `<circle class="dg-open" cx="${x(s)}" cy="9" r="3.6"/>`;
-      else if (!barre || f !== barre.fret) marks += `<circle class="dg-dot" cx="${x(s)}" cy="${y(f)}" r="5.5"/>`;
+      else if (!barre || f !== barre.fret) marks += `<circle class="dg-dot" cx="${x(s)}" cy="${y(f)}" r="5.5"/>` + digit(x(s), y(f), finger[s]);
     });
     if (base > 1) marks += `<text x="7" y="${y(base) + 4}" class="dg-fret">${base}</text>`;
     const spoken = frets.map((f) => (f === null ? "mati" : f)).join(" ");
     return `<svg class="diagram" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(name)}, fret ${spoken}"><g class="dg-grid">${g}</g>${marks}</svg>`;
   }
 
-  function keyboard(name) {
+  function keyboard(name, k) {
+    const shape = pickShape(name, "piano", k);
+    if (!shape) return "";
     const c = chord.parse(name);
-    if (!c) return "";
-    const on = new Set(chord.TONES[c.quality].map((t) => c.root + t));
+    const flats = name[1] === "b";
+    const on = new Set(shape);
     const white = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23];
     const kw = 11;
     let w = "";
@@ -170,10 +216,17 @@
       w += `<rect x="${1 + i * kw}" y="1" width="${kw}" height="56" class="pk-white${on.has(n) ? " on" : ""}"/>`;
       if (![4, 11].includes(n % 12)) b += `<rect x="${1 + (i + 1) * kw - 3.5}" y="1" width="7" height="34" class="pk-black${on.has(n + 1) ? " on" : ""}"/>`;
     });
-    return `<svg class="diagram piano" viewBox="0 0 156 58" width="156" height="58" role="img" aria-label="${esc(name)} di piano">${w}${b}</svg>`;
+    // Nama nada ditulis di tuts yang ditekan
+    const label = shape.map((n) => {
+      const i = white.indexOf(n);
+      const root = n % 12 === c.root ? " root" : "";
+      const text = (flats ? chord.FLAT : chord.SHARP)[n % 12].replace("#", "♯").replace("b", "♭");
+      return i >= 0 ? `<text class="pk-name${root}" x="${1 + (i + 0.5) * kw}" y="52">${text}</text>` : `<text class="pk-name${root}" x="${1 + (white.indexOf(n - 1) + 1) * kw}" y="30">${text}</text>`;
+    }).join("");
+    return `<svg class="diagram piano" viewBox="0 0 156 58" width="156" height="58" role="img" aria-label="${esc(name)} di piano, ${shape.map((n) => chord.SHARP[n % 12]).join(" ")}">${w}${b}${label}</svg>`;
   }
 
-  const render = (name, instrument) => (instrument === "piano" ? keyboard(name) : fretboard(name, instrument));
+  const render = (name, instrument, k) => (instrument === "piano" ? keyboard(name, k) : fretboard(name, instrument, k));
 
-  return { INSTRUMENTS, fretsFor, render };
+  return { INSTRUMENTS, shapes, notes, fretsFor, render };
 });

@@ -199,12 +199,12 @@ Vanilla HTML/CSS/JS, no bundler. `npm run build` only copies the pinned onnxrunt
 - **Melody** (`songs.melody`): `[[start sec, length sec, midi], ...]` or null for songs saved before it existed. Posting the same file again fills it in.
 - **Own lyrics** (`songs.own_lyrics`): `[{t, end?, words:[{w, r?, t?}]}]`, pasted, transcribed or tapped by the uploader. They may be copyrighted, so the API returns them only with the edit key. `js/align.js` (no DOM) times them.
 - **`js/sheet.js`**: analysis + timed lyrics → blocks (`line` or `bars`). No DOM.
-- **`js/song.js`** renders and follows playback, **`js/player.js`** has `SynthSource` (flute melody, koto chords, taiko beats, scheduled in Web Audio) and `YouTubeSource`.
+- **`js/song.js`** renders and follows playback, **`js/player.js`** has `SynthSource` (flute melody, chords voiced as guitar, ukulele or piano, taiko beats, scheduled in Web Audio). `js/arrange.js` (no DOM) cleans the melody and decides when chords are strummed. The chosen instrument and chord shape drive the diagram, the chord card and the sound together, through `diagram.shapes` and `diagram.notes`. and `YouTubeSource`.
 - **`js/chord-diagram.js`** finds fingerings by search, so every detectable chord has a shape; `COMMON` holds the customary ones.
 - **`api/`**: Vercel functions. Anyone can POST a song (40 per IP hash per day); PATCH/DELETE need the edit token kept in the uploader's localStorage, or `ADMIN_TOKEN`.
 - **Models** are immutable-cached: a changed model needs a new file name.
 
-Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: kendo indigo, white, red ribbon, sashiko stitches for beats, a katana for progress and seeking (`.blade`, driven by `--p` 0 to 1), a kamon crest generated from each song id (`ui.kamon`), and the samurai from `scripts/art.js`.
+Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: plain page, indigo bars, red accents, and real museum photos of a yoroi armour and a katana (The Met, public domain, credited in the footer). atar asked for armour and sword only, never a person or face, and rejected illustrated samurai as AI slop. No card grids, crests or decorative fills.
 
 ### Key gotchas
 

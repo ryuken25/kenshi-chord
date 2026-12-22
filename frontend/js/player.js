@@ -7,12 +7,37 @@
 (function () {
   "use strict";
 
+  // body = getaran badan kayu [hertz, ketajaman, kuat]
+  const VOICE = {
+    guitar: { gain: 0.3, spread: 0.014, release: 0.05, bright: 0.62, sustain: 4.5, body: [[105, 6, 0.5], [205, 8, 0.4]] },
+    ukulele: { gain: 0.42, spread: 0.011, release: 0.04, bright: 0.4, sustain: 1.7, body: [[290, 6, 0.6], [520, 8, 0.35]] },
+    piano: { gain: 0.42, spread: 0.002, release: 0.1 }
+  };
+
+  function resonate(out, rate, hz, q, amount) {
+    const w = (2 * Math.PI * hz) / rate;
+    const r = 1 - w / (2 * q);
+    const c = 2 * r * Math.cos(w);
+    let a = 0;
+    let b = 0;
+    for (let i = 0; i < out.length; i++) { const v = (1 - r) * out[i] + c * a - r * r * b; b = a; a = v; out[i] += v * amount * q; }
+  }
+
+  function level(out, buf) {
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    const end = out.length;
+    const tail = Math.floor(end * 0.1);
+    for (let i = 0; i < end; i++) out[i] *= (0.7 / peak) * Math.min(1, (end - i) / tail);
+    return buf;
+  }
+
   /**
    * Lagu dimainkan ulang oleh synth dari melodi dan chord yang tersimpan.
-   * Melodi bersuara seperti suling, chord seperti koto, ketukan seperti taiko.
+   * Chord bersuara sesuai alat musik yang dipilih, melodinya suling, ketukannya taiko.
    */
   class SynthSource {
-    /** @param {{ duration, melody, chords: [{start, end, notes}], beats, downbeats }} song */
+    /** @param {{ duration, melody: [{t, d, n}], hits: [{t, d, notes, way, loud}], beats, downbeats, instrument }} song */
     constructor(song, onChange) {
       this.duration = song.duration;
       this.onChange = onChange;
@@ -25,30 +50,33 @@
     }
 
     setSong(song) {
-      const ev = [];
-      for (const [t, d, n] of song.melody || []) ev.push({ t, d, n, part: "melody" });
       const down = new Set(song.downbeats);
-      song.beats.forEach((t, i) => ev.push({ t, part: "beats", strong: down.has(i) }));
-      // Chord dipetik di awal, lalu diulang tiap awal bar
-      const starts = song.downbeats.map((i) => song.beats[i]);
-      for (const c of song.chords) {
-        const at = [c.start, ...starts.filter((t) => t > c.start + 0.3 && t < c.end - 0.3)];
-        at.forEach((t, k) => ev.push({ t, d: Math.min(3.5, (at[k + 1] || c.end) - t + 0.4), notes: c.notes, part: "chords" }));
-      }
-      this.events = ev.sort((a, b) => a.t - b.t);
+      this.instrument = song.instrument;
+      this.events = [
+        ...song.melody.map((x) => ({ ...x, part: "melody" })),
+        ...song.hits.map((x) => ({ ...x, part: "chords" })),
+        ...song.beats.map((t, i) => ({ t, part: "beats", strong: down.has(i) }))
+      ].sort((a, b) => a.t - b.t);
     }
 
     ready() { return Promise.resolve(); }
     get playing() { return this.started !== null; }
 
+    /** Waktu yang sedang terdengar. Speaker bluetooth bisa telat seperempat detik. */
     time() {
+      const t = this.clock();
+      return this.started === null ? t : Math.max(this.from, t - Math.min(0.5, this.ctx.outputLatency || 0) * this.r);
+    }
+
+    clock() {
       if (this.started === null) return this.at;
       const t = this.at + Math.max(0, this.ctx.currentTime - this.started) * this.r;
       if (t >= this.duration) { this.halt(this.duration); setTimeout(this.onChange); return this.duration; }
       return t;
     }
 
-    async play() {
+    /** Harus dipanggil dari sentuhan orangnya, kalau tidak browser menahan suaranya. */
+    async wake() {
       if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         const squash = this.ctx.createDynamicsCompressor();
@@ -59,6 +87,10 @@
         this.echo = this.room();
       }
       if (this.ctx.state !== "running") await this.ctx.resume();
+    }
+
+    async play() {
+      await this.wake();
       if (this.playing) return;
       if (this.at >= this.duration - 0.05) this.at = 0;
       this.begin();
@@ -82,11 +114,22 @@
       return conv;
     }
 
+    /** Bunyikan satu chord di luar lagu, untuk tombol dengar. */
+    async pluck(notes, instrument) {
+      await this.wake();
+      if (this.solo) { const old = this.solo; old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); setTimeout(() => old.disconnect(), 300); }
+      this.solo = this.ctx.createGain();
+      this.solo.connect(this.out);
+      this.solo.connect(this.echo);
+      this.chord({ notes, way: 1, loud: 1 }, this.ctx.currentTime + 0.02, 2.6, instrument, this.solo, 0.045);
+    }
+
     begin() {
       this.bus = this.ctx.createGain();
       this.bus.connect(this.out);
       this.bus.connect(this.echo);
       this.started = this.ctx.currentTime + 0.06;
+      this.from = this.at;
       this.next = this.events.findIndex((e) => e.t >= this.at - 0.01);
       if (this.next < 0) this.next = this.events.length;
       // Chord atau nada yang sudah berbunyi sebelum titik mulai ikut dibunyikan
@@ -101,7 +144,8 @@
 
     /** Jadwalkan sedikit di depan. Timer browser boleh telat, bunyinya tidak. */
     fill() {
-      const until = this.time() + 0.9 * this.r;
+      // Tab di belakang layar cuma dibangunkan sekali per detik
+      const until = this.clock() + (document.hidden ? 2.5 : 0.9) * this.r;
       while (this.started !== null && this.next < this.events.length && this.events[this.next].t < until) this.sound(this.events[this.next++]);
     }
 
@@ -115,10 +159,10 @@
       setTimeout(() => bus.disconnect(), 200);
     }
 
-    pause() { this.halt(this.time()); this.onChange(); }
+    pause() { this.halt(this.clock()); this.onChange(); }
     seek(t) { const on = this.playing; if (on) this.halt(t); this.at = t; if (on) this.begin(); this.onChange(); }
     /** Terapkan perubahan (kecepatan, nada, bagian yang bunyi) tanpa menghentikan lagu. */
-    change(fn) { const on = this.playing; if (on) this.halt(this.time()); fn(); if (on) this.begin(); }
+    change(fn) { const on = this.playing; if (on) this.halt(this.clock()); fn(); if (on) this.begin(); }
     rate(r) { this.change(() => { this.r = r; }); }
     close() { this.halt(0); if (this.ctx) this.ctx.close(); }
 
@@ -128,7 +172,7 @@
       if (e.part === "beats") return this.taiko(at, e.strong);
       const long = e.d / this.r;
       if (e.part === "melody") return this.flute(at, long, e.n + this.shift);
-      e.notes.forEach((n, k) => this.koto(at + k * 0.028, Math.max(1.2, long), n + this.shift, k === 0 ? 0.5 : 0.3));
+      this.chord(e, at, long, this.instrument, this.bus);
     }
 
     flute(at, d, n) {
@@ -162,21 +206,34 @@
       lfo.stop(end + 0.25);
     }
 
-    koto(at, d, n, vol) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.string(n);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(vol, at);
-      g.gain.setTargetAtTime(0, at + d, 0.12);
-      src.connect(g).connect(this.bus);
-      src.start(at);
-      src.stop(at + d + 0.7);
+    chord(e, at, d, instrument, bus, spread) {
+      const voice = VOICE[instrument];
+      // Genjrengan naik biasanya cuma kena senar atas
+      const notes = e.way < 0 ? [...e.notes].reverse().slice(0, 4) : e.notes;
+      const gap = spread || voice.spread;
+      notes.forEach((n, k) => {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.note(instrument, n);
+        const g = this.ctx.createGain();
+        const from = at + k * gap;
+        g.gain.setValueAtTime(voice.gain * e.loud, from);
+        g.gain.setTargetAtTime(0, at + d, voice.release);
+        src.connect(g).connect(bus);
+        src.start(from);
+        src.stop(Math.max(from, at + d) + voice.release * 6);
+      });
     }
 
-    /** Senar petik Karplus-Strong, dihitung sekali per nada. */
-    string(n) {
-      this.strings = this.strings || new Map();
-      if (this.strings.has(n)) return this.strings.get(n);
+    /** Tiap nada dihitung sekali lalu disimpan selama halaman terbuka. */
+    note(instrument, n) {
+      this.notes = this.notes || new Map();
+      const id = instrument + n;
+      if (!this.notes.has(id)) this.notes.set(id, instrument === "piano" ? this.hammer(n) : this.string(n, VOICE[instrument]));
+      return this.notes.get(id);
+    }
+
+    /** Senar petik Karplus-Strong. */
+    string(n, { bright, sustain, body }) {
       const rate = this.ctx.sampleRate;
       const f = 440 * 2 ** ((n - 69) / 12);
       const total = rate / f - 0.5;
@@ -186,8 +243,8 @@
       const out = buf.getChannelData(0);
       const line = new Float32Array(len + 1);
       let low = 0;
-      for (let i = 0; i <= len; i++) { low += ((Math.random() * 2 - 1) - low) * 0.55; line[i] = low; }
-      const keep = Math.pow(0.001, 1 / (f * 4.5));
+      for (let i = 0; i <= len; i++) { low += ((Math.random() * 2 - 1) - low) * bright; line[i] = low; }
+      const keep = Math.pow(0.001, 1 / (f * sustain));
       let last = 0;
       for (let i = 0, p = 0; i < out.length; i++) {
         const q = p === len ? 0 : p + 1;
@@ -197,11 +254,39 @@
         last = v;
         p = q;
       }
-      let peak = 0;
-      for (const v of out) peak = Math.max(peak, Math.abs(v));
-      for (let i = 0; i < out.length; i++) out[i] *= 0.6 / peak;
-      this.strings.set(n, buf);
-      return buf;
+      // Senar dipetik di seperlima panjangnya, jadi sebagian nada atas hilang
+      const pick = Math.round(total / 5);
+      for (let i = out.length - 1; i >= pick; i--) out[i] -= 0.7 * out[i - pick];
+      // Badan kayunya ikut bergetar
+      for (const [hz, q, amount] of body) resonate(out, rate, hz, q, amount);
+      return level(out, buf);
+    }
+
+    /** Senar piano. Nada atasnya sedikit melar dan padam lebih cepat. */
+    hammer(n) {
+      const rate = this.ctx.sampleRate;
+      const f = 440 * 2 ** ((n - 69) / 12);
+      const buf = this.ctx.createBuffer(1, Math.floor(rate * 3), rate);
+      const out = buf.getChannelData(0);
+      const hold = 1.7 * 2 ** ((60 - n) / 24);
+      for (let k = 1; k <= 10; k++) {
+        const hz = f * k * Math.sqrt(1 + 0.0004 * k * k);
+        if (hz > 9000) break;
+        const amp = Math.abs(Math.sin((Math.PI * k) / 8)) / k ** 1.15;
+        // Osilator berputar, jauh lebih murah daripada sin per sampel
+        for (const [detune, share, slow] of [[-0.0004, 0.6, 0.45], [0.0005, 0.4, 1.5]]) {
+          const w = (2 * Math.PI * hz * (1 + detune)) / rate;
+          const c = 2 * Math.cos(w);
+          const fade = Math.exp(-(1 + 0.45 * k) / (hold * slow * rate));
+          let a = 0;
+          let b = Math.sin(w) * amp * share;
+          for (let i = 0; i < out.length; i++) { out[i] += a; const next = c * fade * b - fade * fade * a; a = b; b = next; }
+        }
+      }
+      let thud = 0;
+      const soft = Math.floor(rate * 0.004);
+      for (let i = 0; i < rate * 0.03; i++) { thud += ((Math.random() * 2 - 1) - thud) * 0.08; out[i] = out[i] * Math.min(1, i / soft) + thud * 0.5 * Math.exp(-i / (rate * 0.008)); }
+      return level(out, buf);
     }
 
     taiko(at, strong) {

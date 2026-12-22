@@ -5,6 +5,7 @@ const chord = require("../js/chord-utils.js");
 const diagram = require("../js/chord-diagram.js");
 const sheet = require("../js/sheet.js");
 const align = require("../js/align.js");
+const arrange = require("../js/arrange.js");
 const v = require("../api/_lib/validate.js");
 const dsp = require("../js/engine/dsp.js");
 
@@ -117,7 +118,38 @@ test("validasi melodi dan lirik sendiri", () => {
   for (const l of [[{ t: 5, words: [{ w: "a" }] }, { t: 1, words: [{ w: "b" }] }], [{ t: 1, words: [] }], [{ t: 1, words: [{ w: "" }] }], [null]]) assert.throws(() => v.ownLyrics(l), { status: 400 });
 });
 
-test("voicing chord berisi bas dan semua nadanya", () => {
-  assert.deepEqual(chord.voicing("Am"), [45, 57, 60, 64]);
-  assert.deepEqual(chord.voicing("N"), []);
+test("tiap posisi berisi nada chordnya, untuk ketiga alat musik", () => {
+  for (const root of chord.SHARP) {
+    for (const [q, tones] of Object.entries(chord.TONES)) {
+      const allowed = tones.map((t) => (t + chord.noteToIdx(root)) % 12);
+      for (const inst of ["guitar", "ukulele", "piano"]) {
+        const all = diagram.shapes(root + q, inst);
+        assert.ok(all.length >= 1 && all.length <= 5, root + q + inst);
+        all.forEach((_, k) => {
+          const notes = diagram.notes(root + q, inst, k);
+          assert.ok(notes.length >= 3 && notes.every((n) => allowed.includes(n % 12)), `${root}${q} ${inst} ${k}: ${notes}`);
+          assert.match(diagram.render(root + q, inst, k), /^<svg/);
+        });
+      }
+    }
+  }
+  assert.deepEqual(diagram.notes("Am", "guitar"), [45, 52, 57, 60, 64]);
+  assert.deepEqual(diagram.notes("N", "guitar"), []);
+});
+
+test("genjrengan mengikuti ketukan dan pergantian chord", () => {
+  const beats = Array.from({ length: 9 }, (_, i) => i * 0.5);
+  const chords = [{ start: 0, end: 2, name: "C" }, { start: 2, end: 3.5, name: "G" }, { start: 3.5, end: 4.2, name: "N" }];
+  const hits = arrange.comp(chords, beats, [0, 4, 8], "guitar");
+  assert.deepEqual(hits.filter((x) => x.name === "C").map((x) => [x.t, x.way]), [[0, 1], [0.5, 1], [0.75, -1], [1.25, -1], [1.5, 1], [1.75, -1]]);
+  assert.ok(hits.every((x) => x.name !== "N" && x.d > 0));
+  assert.equal(hits.find((x) => x.name === "G").t, 2);
+  assert.ok(arrange.comp(chords, beats, [0, 4, 8], "piano").every((x) => x.way === 1));
+});
+
+test("melodi dirapikan ke ketukan tanpa tumpang tindih", () => {
+  const out = arrange.tidyMelody([[0.03, 0.4, 60], [0.5, 0.05, 80], [0.52, 0.6, 62], [1.0, 0.5, 64]], [0, 0.5, 1, 1.5]);
+  assert.deepEqual(out.map((x) => [x.t, x.n]), [[0, 60], [0.5, 62], [1, 64]]);
+  out.slice(1).forEach((x, i) => assert.ok(out[i].t + out[i].d <= x.t + 1e-9));
+  assert.deepEqual(arrange.tidyMelody(null, []), []);
 });

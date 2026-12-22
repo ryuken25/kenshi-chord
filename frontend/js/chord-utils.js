@@ -92,14 +92,5 @@
     return best.capo;
   }
 
-  /** Nomor MIDI untuk membunyikan chord, bas dulu lalu nada di tengah. */
-  function voicing(name) {
-    const c = parse(name);
-    if (!c) return [];
-    const bass = 41 + mod12(c.root - 5);
-    const upper = TONES[c.quality].map((t) => 57 + mod12(c.root + t - 9)).sort((a, b) => a - b);
-    return [bass, ...upper];
-  }
-
-  return { voicing, SHARP, FLAT, TONES, mod12, noteToIdx, parse, usesFlats, noteName, display, pretty, keyName, suggestCapo };
+  return { SHARP, FLAT, TONES, mod12, noteToIdx, parse, usesFlats, noteName, display, pretty, keyName, suggestCapo };
 });

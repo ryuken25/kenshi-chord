@@ -37,7 +37,7 @@
       <form id="find-run" class="stack" hidden novalidate>
         <div>
           <p class="muted" id="run-status" role="status"></p>
-          <div class="blade" id="run-track" role="progressbar" aria-label="Kemajuan" aria-valuemin="0" aria-valuemax="100"></div>
+          <div class="draw" id="run-track" role="progressbar" aria-label="Kemajuan" aria-valuemin="0" aria-valuemax="100"></div>
         </div>
         <div class="two">
           <label class="field">Judul lagu <input id="f-title" maxlength="200" autocomplete="off" /></label>

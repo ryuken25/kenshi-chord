@@ -29,34 +29,25 @@
     <section class="hero">
       <div class="wrap">
         <div class="hero-text">
-          <h1>Pilih lagunya, chordnya ditulis buat kamu</h1>
-          <p>Lagunya dibaca di browser kamu sendiri, lalu dimainkan ulang dengan suling dan koto sambil chord dan liriknya jalan.</p>
-          <div class="row"><button class="btn btn-main btn-big" type="button" data-find>Cari chord</button><a class="btn btn-ghost btn-big" href="/library.html">Buka koleksi</a></div>
+          <h1>Chord dari file lagumu</h1>
+          <p>Pilih lagunya, tunggu sebentar, lalu main bareng. Chordnya jalan mengikuti lagu, bentuk jarinya menyesuaikan gitar, ukulele, atau piano.</p>
+          <div class="row"><button class="btn btn-main btn-big" type="button" data-find>Cari chord</button><a class="link" href="/library.html">Buka koleksi</a></div>
+          <p class="small muted">File lagunya dibaca di perangkatmu dan tidak disimpan.</p>
         </div>
-        <div class="hero-art">
-          <p class="nobori" lang="ja" aria-hidden="true">剣士</p>
-          <img src="/assets/samurai.svg" alt="Samurai berzirah indigo di depan matahari merah" width="600" height="640" />
-        </div>
+        <img class="armor" src="/assets/zirah.webp" srcset="/assets/zirah-sm.webp 520w, /assets/zirah.webp 960w" sizes="(max-width: 860px) 60vw, 400px" alt="Zirah samurai dari abad ke-14 di atas penyangga kayu, helmnya kosong dan bertanduk panjang" width="960" height="1767" />
+        <img class="sword" src="/assets/katana.webp" alt="Katana di dalam sarung hitam" width="1400" height="163" />
       </div>
     </section>
 
     <section class="section wrap">
-      <div class="section-head"><h2>Baru masuk koleksi</h2><a href="/library.html">Lihat semua</a></div>
+      <div class="section-head"><h2>Baru masuk</h2><a href="/library.html">Lihat semua</a></div>
       <ul class="songs" id="recent"><li class="empty">Memuat koleksi</li></ul>
-    </section>
-
-    <section class="section wrap">
-      <div class="facts">
-        <div><h3>Lagumu tidak disimpan</h3><p>File lagunya dibaca di perangkatmu lalu dibuang. Yang masuk database cuma chord, ketukan, melodi, dan liriknya.</p></div>
-        <div><h3>Bisa disesuaikan</h3><p>Naik turunkan nada, pakai capo, pilih chord sederhana, atau pelankan lagu saat latihan.</p></div>
-        <div><h3>Untuk tiga alat musik</h3><p>Setiap chord punya bentuk jari untuk gitar, ukulele, dan piano.</p></div>
-      </div>
     </section>
   </main>
   <footer class="foot">
     <div class="wrap">
-      <div class="seam"></div>
       <p>Kenshi Chord memakai model terbuka BTC-ISMIR19, Beat This!, Basic Pitch, dan Whisper. Lirik dicari di LRCLIB. Chord dan melodi dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
+      <p>Foto <a href="https://www.metmuseum.org/art/collection/search/23025">zirah yoroi</a> dan <a href="https://www.metmuseum.org/art/collection/search/24630">katana</a> dari The Metropolitan Museum of Art, domain publik.</p>
     </div>
   </footer>
   <script src="/js/chord-utils.js"></script>

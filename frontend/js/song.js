@@ -5,7 +5,7 @@
 
 (function () {
   "use strict";
-  const { api, ui, chord, diagram, sheet, player, align } = window.KC;
+  const { api, ui, chord, diagram, sheet, player, align, arrange } = window.KC;
   const { h, clock } = ui;
   const $ = (id) => document.getElementById(id);
   const id = new URLSearchParams(location.search).get("id") || "";
@@ -16,7 +16,7 @@
   };
 
   // Pilihan yang berlaku untuk semua lagu
-  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true, melodySound: true, chordSound: true, beatSound: false }, api.store.get("prefs", {}));
+  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true, melodySound: true, chordSound: true, beatSound: false, shapes: {} }, api.store.get("prefs", {}));
   // Pilihan per lagu
   const mine = Object.assign({ shift: 0, capo: 0, lyricId: null, noLyrics: false, lyricOffset: 0, ytOffset: 0, video: false, lines: null }, api.store.get("song." + id, {}));
   const savePrefs = () => api.store.set("prefs", prefs);
@@ -47,7 +47,6 @@
     $("dock").hidden = false;
     $("t-end").textContent = clock(song.analysis.duration);
     $("seek").max = song.analysis.duration;
-    $("crest").innerHTML = ui.kamon(song.id);
     const own = song.own_lyrics || mine.lines;
     if (own || song.lyrics) setLines(withText(own || song.lyrics));
     draw();
@@ -87,21 +86,27 @@
     onState();
   }
 
+  /** Yang berbunyi adalah bentuk jari yang sedang tampil, ditambah capo. */
+  const shapeOf = (name) => prefs.shapes[prefs.instrument + name] || 0;
+  const soundOf = (name) => (name ? diagram.notes(name, prefs.instrument, shapeOf(name)).map((n) => n + mine.capo) : []);
+
   function synthSong() {
+    const { beats, downbeats } = song.analysis;
     const { chords } = sheet.expand(song.analysis);
     return {
-      duration: song.analysis.duration, beats: song.analysis.beats, downbeats: song.analysis.downbeats, melody: song.melody,
-      chords: chords.filter((c) => c.name !== "N").map((c) => ({ start: c.start, end: c.end, notes: chord.voicing(prefs.simple ? chord.display(c.name, { simple: true }) : c.name) }))
+      duration: song.analysis.duration, beats, downbeats, instrument: prefs.instrument,
+      melody: arrange.tidyMelody(song.melody, beats),
+      hits: arrange.comp(chords, beats, downbeats, prefs.instrument).map((x) => ({ ...x, notes: soundOf(shown(x.name)) })).filter((x) => x.notes.length)
     };
   }
 
   /** Samakan synth dengan pilihan di layar. */
-  function tune(rebuild) {
+  function tune() {
     if (sourceKind !== "synth") return;
     source.change(() => {
       source.shift = mine.shift;
       source.parts = { melody: prefs.melodySound, chords: prefs.chordSound, beats: prefs.beatSound };
-      if (rebuild) source.setSong(synthSong());
+      source.setSong(synthSong());
     });
   }
 
@@ -316,6 +321,7 @@
     box.style.setProperty("--size", prefs.size);
     box.className = "sheet" + (japanese ? " jp" : "") + (prefs.chords ? "" : " no-chords");
     box.replaceChildren(...model.blocks.map((b) => (b.type === "bars" ? drawBars(b) : drawLine(b))));
+    closeCard();
     marks.chords.sort((a, b) => a.start - b.start);
     active = { block: -2, bar: -2, beat: -2, word: -2, chord: -2 };
     shapes();
@@ -380,7 +386,7 @@
 
   $("sheet").addEventListener("click", (e) => {
     const c = e.target.closest(".ch");
-    if (c) { focusShape(c.dataset.chord); return; }
+    if (c) { openChord(c.dataset.chord, c); return; }
     const t = e.target.closest("[data-t]");
     if (t && !String(getSelection())) seek(+t.dataset.t);
   });
@@ -392,8 +398,8 @@
     const names = [...time.keys()].sort((a, b) => time.get(b) - time.get(a));
     $("shapes").classList.toggle("piano-mode", prefs.instrument === "piano");
     $("shapes").replaceChildren(...names.map((n) => {
-      const el = h("figure", { class: "shape", "data-chord": n }, h("figcaption", null, chord.pretty(n)));
-      el.insertAdjacentHTML("beforeend", diagram.render(n, prefs.instrument));
+      const el = h("button", { type: "button", class: "shape", "data-chord": n }, h("b", null, chord.pretty(n)));
+      el.insertAdjacentHTML("beforeend", diagram.render(n, prefs.instrument, shapeOf(n)));
       return el;
     }));
     for (const b of $("instrument").children) b.setAttribute("aria-pressed", String(b.dataset.v === prefs.instrument));
@@ -413,10 +419,90 @@
     } else if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - box.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" });
   }
   $("instrument").addEventListener("click", (e) => {
-    const v = e.target.dataset.v;
-    if (!v) return;
-    prefs.instrument = v; savePrefs(); shapes(); active.chord = -2; update();
+    if (e.target.dataset.v) setInstrument(e.target.dataset.v);
   });
+  function setInstrument(v) {
+    prefs.instrument = v;
+    savePrefs(); shapes(); tune(); settings();
+    active.chord = -2;
+    update();
+  }
+  $("shapes").addEventListener("click", (e) => { const b = e.target.closest(".shape"); if (b) openChord(b.dataset.chord, b); });
+
+  /* ---------- Kartu chord ---------- */
+  const KIND = {
+    "": "mayor", m: "minor", dim: "dim", aug: "augmented", m6: "minor 6", 6: "mayor 6", m7: "minor 7", mM7: "minor mayor 7",
+    maj7: "mayor 7", 7: "7", dim7: "dim 7", m7b5: "minor 7 mol 5", sus2: "sus 2", sus4: "sus 4"
+  };
+  let opened = null;      // { name, from }
+  let preview = null;     // dipakai kalau sumbernya video
+
+  function openChord(name, from) {
+    opened = { name, from };
+    focusShape(name);
+    showCard();
+    const card = $("card");
+    card.hidden = false;
+    // Ditaruh di bawah chordnya, atau di atasnya kalau tidak muat
+    const r = from.getBoundingClientRect();
+    const roof = $("dock").getBoundingClientRect().top;
+    const w = card.offsetWidth;
+    const tall = card.offsetHeight;
+    const below = r.bottom + 8;
+    const top = below + tall < roof - 8 ? below : Math.max(8, r.top - tall - 8 > 8 ? r.top - tall - 8 : roof - tall - 8);
+    card.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    card.style.top = top + "px";
+    if (!source || !source.playing) hearChord();
+  }
+  function showCard() {
+    const { name } = opened;
+    const c = chord.parse(name);
+    const flats = name[1] === "b";
+    const all = diagram.shapes(name, prefs.instrument);
+    const k = Math.min(shapeOf(name), all.length - 1);
+    $("card-name").textContent = chord.pretty(name);
+    $("card-full").textContent = `${chord.pretty(chord.noteName(c.root, flats))} ${KIND[c.quality]}, nadanya ${chord.TONES[c.quality].map((t) => chord.pretty(chord.noteName(c.root + t, flats))).join(" ")}`;
+    $("card-pic").innerHTML = diagram.render(name, prefs.instrument, k);
+    $("card-pic").className = "card-pic " + prefs.instrument;
+    $("card-count").textContent = `${prefs.instrument === "piano" ? "Balikan" : "Posisi"} ${k + 1} dari ${all.length}`;
+    $("card-prev").disabled = $("card-next").disabled = all.length < 2;
+    for (const b of $("card-instrument").children) b.setAttribute("aria-pressed", String(b.dataset.v === prefs.instrument));
+  }
+  function closeCard(back) {
+    if (!opened) return;
+    const { from } = opened;
+    opened = null;
+    $("card").hidden = true;
+    if (back && from.isConnected) from.focus();
+  }
+  async function hearChord() {
+    if (!opened) return;
+    const notes = soundOf(opened.name);
+    let voice = source;
+    if (sourceKind !== "synth") voice = preview = preview || new player.SynthSource({ duration: 1, melody: [], hits: [], beats: [], downbeats: [] }, () => {});
+    try { await voice.pluck(notes, prefs.instrument); } catch (_) { toast("Browser menahan suaranya. Tekan sekali lagi."); }
+  }
+  function turn(d) {
+    const n = diagram.shapes(opened.name, prefs.instrument).length;
+    const key = prefs.instrument + opened.name;
+    prefs.shapes[key] = (shapeOf(opened.name) + d + n) % n;
+    if (!prefs.shapes[key]) delete prefs.shapes[key];
+    savePrefs(); shapes(); tune(); showCard();
+    focusShape(opened.name);
+    if (!source || !source.playing) hearChord();
+  }
+  $("card-prev").addEventListener("click", () => turn(-1));
+  $("card-next").addEventListener("click", () => turn(1));
+  $("card-play").addEventListener("click", hearChord);
+  $("card-close").addEventListener("click", () => closeCard(true));
+  $("card-instrument").addEventListener("click", (e) => {
+    if (!e.target.dataset.v) return;
+    setInstrument(e.target.dataset.v);
+    showCard();
+    if (!source || !source.playing) hearChord();
+  });
+  document.addEventListener("pointerdown", (e) => { if (opened && !e.target.closest("#card, .ch, .shape")) closeCard(); });
+  window.addEventListener("resize", () => closeCard());
 
   /* ================= JALAN BARENG LAGU ================= */
   let active = { block: -2, bar: -2, beat: -2, word: -2, chord: -2 };
@@ -457,6 +543,7 @@
     const r = el.getBoundingClientRect();
     const view = window.innerHeight - $("dock").offsetHeight;
     if (r.top > view * 0.2 && r.bottom < view * 0.62) return;
+    if (opened) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: window.scrollY + r.top - view * 0.32, behavior: calm ? "auto" : "smooth" });
   }
@@ -499,6 +586,7 @@
   $("play").addEventListener("click", toggle);
   $("seek").addEventListener("input", (e) => seek(+e.target.value));
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && opened) { closeCard(true); return; }
     if (tap && (e.key === " " || e.key === "Enter") && !e.repeat && (e.target.id === "tap-hit" || !e.target.closest("button"))) { e.preventDefault(); hit(); return; }
     if (!song || tap || e.target.closest("input:not([type=range]), select, dialog, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); toggle(); }
@@ -548,12 +636,12 @@
     $("opts").replaceChildren(...[
       song.youtube_id ? choice("Suara dari", [[false, "Synth"], [true, "Video"]], mine.video, (v) => { mine.video = v; saveMine(); chooseSource(); }) : null,
       isSynth && song.melody ? choice("Suara melodi", onoff, prefs.melodySound, sound("melodySound"), "Suling") : null,
-      isSynth ? choice("Suara chord", onoff, prefs.chordSound, sound("chordSound"), "Koto") : null,
+      isSynth ? choice("Suara chord", onoff, prefs.chordSound, sound("chordSound"), { guitar: "Gitar", ukulele: "Ukulele", piano: "Piano" }[prefs.instrument]) : null,
       isSynth ? choice("Suara ketukan", onoff, prefs.beatSound, sound("beatSound"), "Taiko") : null,
       choice("Kecepatan lagu", [[0.5, "0,5"], [0.75, "0,75"], [1, "1"], [1.25, "1,25"]], rate, (v) => { rate = v; if (source) source.rate(v); head(); settings(); }),
       step("Capo", mine.capo ? "Fret " + mine.capo : "Tidak", (d) => { mine.capo = Math.max(0, Math.min(9, mine.capo + d)); redrawAll(); },
         best ? `Paling gampang dengan capo di fret ${best}` : "Tanpa capo sudah paling gampang"),
-      choice("Chord sederhana", onoff, prefs.simple, (v) => { prefs.simple = v; savePrefs(); tune(true); draw(); settings(); }, "G7 jadi G, Am7 jadi Am"),
+      choice("Chord sederhana", onoff, prefs.simple, (v) => { prefs.simple = v; savePrefs(); tune(); draw(); settings(); }, "G7 jadi G, Am7 jadi Am"),
       choice("Tampilkan chord", onoff, prefs.chords, (v) => { prefs.chords = v; savePrefs(); draw(); settings(); }),
       japanese ? choice("Huruf Jepang", [["off", "Kanji"], ["both", "Keduanya"], ["only", "Romaji"]], prefs.romaji, (v) => { prefs.romaji = v; savePrefs(); draw(); settings(); }) : null,
       step("Ukuran tulisan", Math.round(prefs.size * 100) + "%", (d) => { prefs.size = Math.max(0.8, Math.min(1.8, +(prefs.size + d * 0.1).toFixed(1))); savePrefs(); draw(); settings(); }),

@@ -25,7 +25,7 @@ Alurnya
 1. `js/detect.js` membaca file jadi mono 22.05 kHz lalu membaginya ke beberapa Web Worker.
 2. `js/engine/` menghitung CQT dan log-mel, menjalankan BTC (chord) Beat This! (ketukan), dan Basic Pitch (melodi) lewat ONNX Runtime WASM, lalu menyusun chord per ketukan, bar, nada dasar, dan tempo.
 3. `POST /api/songs` menyimpan chord, ketukan, melodi, dan lirik sendiri kalau ada (puluhan KB per lagu). Audio tidak pernah dikirim atau disimpan. File yang sama langsung ketemu lewat sidik SHA-256.
-4. `song.html` menampilkan lembar chord dan memainkannya ulang dengan synth, suling untuk melodi dan koto untuk chord. Video YouTube yang ditautkan bisa dipakai sebagai gantinya.
+4. `song.html` menampilkan lembar chord dan memainkannya ulang dengan synth. Melodinya suling, chordnya mengikuti alat musik yang dipilih. Menekan chord membuka bentuk jarinya. Video YouTube yang ditautkan bisa dipakai sebagai gantinya.
 5. Lirik dicari di LRCLIB. Kalau tidak ada, teksnya bisa ditempel lalu dicocokkan dengan Whisper di browser, atau waktunya diketuk sendiri. Lirik sendiri hanya dikirim balik ke pemegang kunci edit.
 
 YouTube tidak mengizinkan browser membaca suara videonya, jadi link YouTube hanya dipakai untuk mencari lagu yang sudah ada dan sebagai pemutar.

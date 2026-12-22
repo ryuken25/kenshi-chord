@@ -27,7 +27,6 @@
 
   <main class="wrap song-page" id="page">
     <div class="song-head">
-      <div class="crest" id="crest" aria-hidden="true"></div>
       <div>
         <h1 id="title">Memuat lagu</h1>
         <p class="muted" id="artist"></p>
@@ -42,7 +41,7 @@
       <article class="sheet" id="sheet" aria-label="Lembar chord"></article>
       <aside class="side" aria-label="Bentuk chord">
         <div class="yt" id="yt-box" hidden></div>
-        <div class="seg" id="instrument" role="group" aria-label="Alat musik">
+        <div class="tabs" id="instrument" role="group" aria-label="Alat musik">
           <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
         </div>
         <div class="shapes" id="shapes"></div>
@@ -51,8 +50,8 @@
   </main>
   <footer class="foot">
     <div class="wrap">
-      <div class="seam"></div>
       <p>Kenshi Chord memakai model terbuka BTC-ISMIR19, Beat This!, Basic Pitch, dan Whisper. Lirik dicari di LRCLIB. Chord dan melodi dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
+      <p>Foto <a href="https://www.metmuseum.org/art/collection/search/23025">zirah yoroi</a> dan <a href="https://www.metmuseum.org/art/collection/search/24630">katana</a> dari The Metropolitan Museum of Art, domain publik.</p>
     </div>
   </footer>
 
@@ -61,7 +60,7 @@
       <button class="play" id="play" type="button" aria-label="Mainkan"></button>
       <div class="seek">
         <span id="t-now">0:00</span>
-        <div class="blade" id="seek-track"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" /></div>
+        <div class="track" id="seek-track"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" /></div>
         <span id="t-end">0:00</span>
       </div>
       <div class="dock-tools">
@@ -73,6 +72,21 @@
         <button class="btn" type="button" id="open-lyrics">Lirik</button>
       </div>
     </div>
+  </div>
+
+  <div class="card" id="card" role="dialog" aria-labelledby="card-name" hidden>
+    <div class="card-head"><h2 id="card-name"></h2><button class="link" type="button" id="card-close">Tutup</button></div>
+    <p class="muted small" id="card-full"></p>
+    <div class="tabs" id="card-instrument" role="group" aria-label="Alat musik">
+      <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
+    </div>
+    <div class="card-pic" id="card-pic"></div>
+    <div class="card-turn">
+      <button type="button" id="card-prev" aria-label="Bentuk sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="card-count" aria-live="polite"></span>
+      <button type="button" id="card-next" aria-label="Bentuk berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <button class="btn" type="button" id="card-play">Dengar</button>
   </div>
 
   <section class="tap" id="tap" aria-label="Ketuk waktu lirik" hidden>
@@ -90,7 +104,7 @@
       <div class="dlg-head"><h2 id="settings-h">Atur tampilan</h2><button class="btn btn-small" type="button" data-close>Tutup</button></div>
       <div class="opts" id="opts"></div>
       <div id="owner" hidden>
-        <div class="seam" style="color:var(--stitch);margin-bottom:1.1rem"></div>
+        <hr />
         <form id="edit" class="opts" novalidate>
           <label class="field">Judul lagu <input id="e-title" maxlength="200" /></label>
           <label class="field">Penyanyi <input id="e-artist" maxlength="200" /></label>
@@ -129,6 +143,7 @@
   <script src="/js/sheet.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/list.js"></script>
+  <script src="/js/arrange.js"></script>
   <script src="/js/player.js"></script>
   <script src="/js/engine/dsp.js"></script>
   <script src="/js/engine/analyze.js"></script>
