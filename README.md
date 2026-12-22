@@ -28,7 +28,9 @@ Alurnya
 4. `song.html` menampilkan lembar chord dan memainkannya ulang dengan synth. Melodinya suling, chordnya mengikuti alat musik yang dipilih. Menekan chord membuka bentuk jarinya. Video YouTube yang ditautkan bisa dipakai sebagai gantinya.
 5. Lirik dicari di LRCLIB. Kalau tidak ada, teksnya bisa ditempel lalu dicocokkan dengan Whisper di browser, atau waktunya diketuk sendiri. Lirik sendiri hanya dikirim balik ke pemegang kunci edit.
 
-YouTube tidak mengizinkan browser membaca suara videonya, jadi link YouTube hanya dipakai untuk mencari lagu yang sudah ada dan sebagai pemutar.
+YouTube tidak mengizinkan browser membaca suara videonya, jadi link YouTube membuka lagu yang sudah ada di koleksi. Kalau belum ada, videonya langsung tampil bareng liriknya, dan chordnya dibuat dari file lagu atau dari suara videonya yang didengar lewat mikrofon.
+
+Mode mainnya ada band, melodi, iringan, metronom, dan senyap. Semuanya synth, file pengunjung tidak pernah diputar.
 
 Variabel di Vercel yaitu `DATABASE_URL`, `IP_SALT` (acak, untuk batas simpan harian), dan `ADMIN_TOKEN` (kunci untuk mengubah atau menghapus lagu apa pun lewat header `X-Edit-Token`).
 Deploy dengan `npx vercel deploy --prod` dari folder `frontend/`.

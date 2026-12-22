@@ -9,7 +9,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const btn = document.getElementById("theme-btn");
-    const label = () => { btn.textContent = root.dataset.theme === "dark" ? "Mode terang" : "Mode gelap"; };
+    const label = () => { btn.textContent = root.dataset.theme === "dark" ? "Terang" : "Gelap"; };
     label();
     btn.addEventListener("click", () => {
       root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";

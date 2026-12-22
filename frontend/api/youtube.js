@@ -9,7 +9,10 @@ module.exports = handler({
     if (!YOUTUBE.test(id)) throw new HttpError(400, "Link YouTube tidak valid");
     const url = "https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id);
     const r = await fetch(url, { signal: AbortSignal.timeout(6000) }).catch(() => null);
-    if (!r || !r.ok) throw new HttpError(404, "Video tidak ditemukan atau tidak boleh ditempel");
+    // Videonya ada, tapi pemiliknya melarang diputar di situs lain
+    if (r && (r.status === 401 || r.status === 403)) return send(res, 200, { title: "", channel: "", locked: true }, "public, s-maxage=3600");
+    if (!r) throw new HttpError(502, "YouTube sedang tidak menjawab. Coba lagi sebentar.");
+    if (!r.ok) throw new HttpError(404, "Videonya tidak ditemukan. Cek lagi linknya.");
     const d = await r.json();
     send(res, 200, { title: String(d.title || ""), channel: String(d.author_name || "") }, "public, s-maxage=86400");
   }

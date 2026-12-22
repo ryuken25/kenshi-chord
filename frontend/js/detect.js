@@ -118,8 +118,8 @@
     return modelCache;
   }
 
-  /** Audio apa pun yang bisa dibaca browser → mono 22.05 kHz. */
-  async function decode(buffer) {
+  /** Audio apa pun yang bisa dibaca browser → mono 22.05 kHz, dengan `lead` detik hening di depan. */
+  async function decode(buffer, lead) {
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     let audio;
     try {
@@ -129,10 +129,11 @@
     }
     if (audio.duration > MAX_SECONDS) throw new DetectError("Lagunya terlalu panjang. Batasnya 15 menit.");
     if (audio.duration < MIN_SECONDS) throw new DetectError("Lagunya terlalu pendek. Minimal 5 detik.");
-    const y = new Float32Array(audio.length);
+    const from = Math.round(lead * SR);
+    const y = new Float32Array(from + audio.length);
     for (let c = 0; c < audio.numberOfChannels; c++) {
       const ch = audio.getChannelData(c);
-      for (let i = 0; i < y.length; i++) y[i] += ch[i] / audio.numberOfChannels;
+      for (let i = 0; i < ch.length; i++) y[from + i] += ch[i] / audio.numberOfChannels;
     }
     let peak = 0;
     for (let i = 0; i < y.length; i++) peak = Math.max(peak, Math.abs(y[i]));
@@ -147,12 +148,13 @@
 
   /**
    * onProgress(tahap, 0..1) dengan tahap "model" | "audio" | "beat" | "chord" | "melody".
+   * lead = detik video saat rekaman mulai, supaya waktunya sama dengan videonya.
    * @returns {{ analysis, melody, y }} y hanya hidup di memori, untuk transkrip lirik
    */
-  async function run(buffer, onProgress = () => {}) {
+  async function run(buffer, onProgress = () => {}, lead = 0) {
     const [models, y] = await Promise.all([
       loadModels((p) => onProgress("model", p)),
-      decode(buffer).then((v) => { onProgress("audio", 1); return v; })
+      decode(buffer, lead).then((v) => { onProgress("audio", 1); return v; })
     ]);
     onProgress("model", 1);
     const pool = new Pool(poolSize());

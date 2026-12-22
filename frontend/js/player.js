@@ -44,7 +44,8 @@
       this.at = 0;
       this.started = null;
       this.r = 1;
-      this.parts = { melody: true, chords: true, beats: false };
+      this.parts = { melody: true, chords: true, beats: false, click: false };
+      this.lead = "flute";      // suara melodi, bisa juga nama alat musik
       this.shift = 0;
       this.setSong(song);
     }
@@ -55,7 +56,7 @@
       this.events = [
         ...song.melody.map((x) => ({ ...x, part: "melody" })),
         ...song.hits.map((x) => ({ ...x, part: "chords" })),
-        ...song.beats.map((t, i) => ({ t, part: "beats", strong: down.has(i) }))
+        ...song.beats.flatMap((t, i) => [{ t, part: "beats", strong: down.has(i) }, { t, part: "click", strong: down.has(i) }])
       ].sort((a, b) => a.t - b.t);
     }
 
@@ -170,8 +171,12 @@
       if (!this.parts[e.part]) return;
       const at = Math.max(this.ctx.currentTime, this.started + (e.t - this.at) / this.r);
       if (e.part === "beats") return this.taiko(at, e.strong);
+      if (e.part === "click") return click(this.ctx, this.bus, at, e.strong);
       const long = e.d / this.r;
-      if (e.part === "melody") return this.flute(at, long, e.n + this.shift);
+      if (e.part === "melody") {
+        if (this.lead === "flute") return this.flute(at, long, e.n + this.shift);
+        return this.chord({ notes: [e.n + this.shift], way: 1, loud: 1.5 }, at, long, this.lead, this.bus);
+      }
       this.chord(e, at, long, this.instrument, this.bus);
     }
 
@@ -303,6 +308,72 @@
     }
   }
 
+  /** Bunyi metronom, ketukan pertama lebih tinggi. */
+  function click(ctx, out, at, strong) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.value = strong ? 1760 : 1175;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(strong ? 0.55 : 0.34, at + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + 0.08);
+  }
+
+  /** Metronom di luar synth, untuk hitungan masuk dan untuk menemani video. */
+  class Clicker {
+    constructor(beats, downbeats) { this.beats = beats; this.down = new Set(downbeats); }
+
+    /** Harus dipanggil dari sentuhan orangnya. */
+    async wake() {
+      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state !== "running") await this.ctx.resume();
+    }
+
+    /** Hitung masuk. @returns {Promise<boolean>} false kalau dibatalkan */
+    async count(n, gap, onBeat) {
+      this.stop();
+      await this.wake();
+      const from = this.ctx.currentTime + 0.08;
+      const bus = this.open();
+      for (let i = 0; i < n; i++) click(this.ctx, bus, from + i * gap, i === 0);
+      return new Promise((resolve) => {
+        let said = -1;
+        this.cancel = () => { clearInterval(tick); this.cancel = null; resolve(false); };
+        const tick = setInterval(() => {
+          const i = Math.floor((this.ctx.currentTime - from) / gap);
+          if (i >= n) { clearInterval(tick); this.cancel = null; resolve(true); } else if (i > said) { said = i; onBeat(i + 1); }
+        }, 15);
+      });
+    }
+
+    /** Ikuti sumber yang sedang jalan. */
+    follow(source, rate) {
+      this.stop();
+      const bus = this.open();
+      let done = -1;
+      this.timer = setInterval(() => {
+        if (!source.playing) return;
+        const t = source.time();
+        while (done + 1 < this.beats.length && this.beats[done + 1] < t - 0.05) done++;
+        if (done >= 0 && this.beats[done] > t + 0.5) done = -1;      // lagunya dimundurkan
+        while (done + 1 < this.beats.length && this.beats[done + 1] < t + 0.15 * rate) {
+          done++;
+          click(this.ctx, bus, Math.max(this.ctx.currentTime, this.ctx.currentTime + (this.beats[done] - t) / rate), this.down.has(done));
+        }
+      }, 40);
+    }
+
+    open() { this.bus = this.ctx.createGain(); this.bus.connect(this.ctx.destination); return this.bus; }
+    stop() {
+      clearInterval(this.timer);
+      if (this.cancel) this.cancel();
+      if (this.bus) { this.bus.disconnect(); this.bus = null; }
+    }
+  }
+
   let ytApi = null;
   function loadYouTube() {
     if (!ytApi) {
@@ -346,6 +417,7 @@
     }
     ready() { return this.wait; }
     get playing() { return !!this.p && this.p.getPlayerState && this.p.getPlayerState() === 1; }
+    get ended() { return !!this.p && this.p.getPlayerState && this.p.getPlayerState() === 0; }
     get duration() { return this.p && this.p.getDuration ? this.p.getDuration() - this.offset : 0; }
     time() {
       // getCurrentTime cuma berubah beberapa kali per detik, jadi diperhalus di antaranya
@@ -362,5 +434,5 @@
     close() { try { this.p.destroy(); } catch (_) { /* belum siap */ } }
   }
 
-  window.KC.player = { SynthSource, YouTubeSource };
+  window.KC.player = { SynthSource, YouTubeSource, Clicker };
 })();

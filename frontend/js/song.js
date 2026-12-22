@@ -5,7 +5,7 @@
 
 (function () {
   "use strict";
-  const { api, ui, chord, diagram, sheet, player, align, arrange } = window.KC;
+  const { api, ui, chord, diagram, sheet, player, align, arrange, practice } = window.KC;
   const { h, clock } = ui;
   const $ = (id) => document.getElementById(id);
   const id = new URLSearchParams(location.search).get("id") || "";
@@ -15,11 +15,21 @@
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>'
   };
 
+  // Semua suara di sini buatan synth. File lagu yang dipilih orangnya tidak pernah ikut.
+  const MODES = {
+    band: ["Band", "Melodi dan chord dimainkan bareng", { melody: true, chords: true }],
+    melody: ["Melodi", "Cuma melodinya, chordnya kamu yang main", { melody: true }],
+    chords: ["Iringan", "Chord dan taiko, kamu yang nyanyi", { chords: true, beats: true }],
+    click: ["Metronom", "Cuma ketukan, sisanya kamu", { click: true }],
+    silent: ["Senyap", "Lembarnya jalan tanpa suara", {}]
+  };
+
   // Pilihan yang berlaku untuk semua lagu
-  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true, melodySound: true, chordSound: true, beatSound: false, shapes: {} }, api.store.get("prefs", {}));
+  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true, mode: "band", click: false, count: false, lead: "flute", shapes: {} }, api.store.get("prefs", {}));
   // Pilihan per lagu
   const mine = Object.assign({ shift: 0, capo: 0, lyricId: null, noLyrics: false, lyricOffset: 0, ytOffset: 0, video: false, lines: null }, api.store.get("song." + id, {}));
   const savePrefs = () => api.store.set("prefs", prefs);
+  if (!MODES[prefs.mode]) prefs.mode = "band";
   const saveMine = () => api.store.set("song." + id, mine);
 
   let song = null;
@@ -32,11 +42,14 @@
   let sourceKind = "";
   let rate = 1;
   let userScrolled = -Infinity;
+  let chase = false;      // cari posisi sekarang di layar sekali lagi
+  let clicker = null;
+  let part = null;        // bagian yang diulang { from, to }
 
   /* ================= MUAT ================= */
   async function init() {
     try {
-      song = await api.getSong(id);
+      song = practice.get(id) || await api.getSong(id);
     } catch (e) {
       $("title").textContent = e.status === 404 ? "Lagu ini tidak ada" : "Lagunya gagal dimuat";
       $("artist").replaceChildren(e.status === 404 ? "Mungkin sudah dihapus. " : e.message + " ", h("a", { href: "/library.html" }, "Buka koleksi"));
@@ -51,7 +64,9 @@
     if (own || song.lyrics) setLines(withText(own || song.lyrics));
     draw();
     settings();
-    await Promise.all([chooseSource(), own || song.lyrics ? null : autoLyrics()]);
+    $("open-lyrics").hidden = !!song.practice;
+    clicker = new player.Clicker(song.analysis.beats, song.analysis.downbeats);
+    await Promise.all([chooseSource(), own || song.lyrics || song.practice ? null : autoLyrics()]);
   }
 
   const withText = (list) => list.map((l) => ({ ...l, words: l.words.map((w) => ({ r: "", ...w })), text: l.words.map((w) => w.w).join(" "), own: true }));
@@ -105,7 +120,8 @@
     if (sourceKind !== "synth") return;
     source.change(() => {
       source.shift = mine.shift;
-      source.parts = { melody: prefs.melodySound, chords: prefs.chordSound, beats: prefs.beatSound };
+      source.parts = { ...MODES[prefs.mode][2], ...(prefs.click ? { click: true } : {}) };
+      source.lead = prefs.lead === "flute" ? "flute" : prefs.instrument;
       source.setSong(synthSong());
     });
   }
@@ -134,6 +150,61 @@
     toast(e.message + " Dimainkan dengan synth saja.");
     await synth();
     settings();
+  }
+
+  /* ================= MODE MAIN ================= */
+  const modeName = () => (sourceKind === "youtube" ? "Video" : MODES[prefs.mode][0]);
+  function drawModes() {
+    $("mode-now").textContent = modeName();
+    $("open-mode").setAttribute("aria-label", "Mode main, sekarang " + modeName());
+    const video = sourceKind === "youtube";
+    const list = Object.entries(MODES).filter(([key]) => song.melody || key !== "melody").map(([key, [name, about]]) => pick(name, about, !video && prefs.mode === key, () => {
+      prefs.mode = key;
+      savePrefs();
+      $("mode").close();
+      if (video) { mine.video = false; saveMine(); chooseSource(); } else { tune(); drawModes(); }
+    }));
+    if (song.youtube_id) list.push(pick("Video YouTube", "Lagu aslinya dari videonya, chord tetap jalan", video, () => {
+      $("mode").close();
+      if (!video) { mine.video = true; saveMine(); chooseSource(); }
+    }));
+    $("mode-list").replaceChildren(...list);
+    const flip = (key, after) => (v) => { prefs[key] = v; savePrefs(); if (after) after(); drawModes(); };
+    $("mode-extra").replaceChildren(...[
+      choice("Tambah metronom", onoff, prefs.click, flip("click", () => { tune(); if (source.playing) keepClick(); }), "Bisa dipakai di mode mana saja"),
+      choice("Hitungan masuk", onoff, prefs.count, flip("count"), "Satu bar hitungan sebelum lagunya jalan"),
+      video || !song.melody ? null : choice("Suara melodi", [["flute", "Suling"], ["same", { guitar: "Gitar", ukulele: "Ukulele", piano: "Piano" }[prefs.instrument]]], prefs.lead, flip("lead", tune))
+    ].filter(Boolean));
+  }
+  $("open-mode").addEventListener("click", () => { drawModes(); $("mode").showModal(); });
+
+  /** Video tidak punya metronom sendiri, jadi ditemani dari luar. */
+  function keepClick() {
+    if (sourceKind === "youtube" && prefs.click && source.playing) clicker.wake().then(() => clicker.follow(source, rate)).catch(() => {});
+    else if (!counting) clicker.stop();
+  }
+
+  /* ---------- Ulangi satu bagian ---------- */
+  const barAt = (t) => model.bars[Math.max(0, sheet.locate(model.bars, t + 0.02))];
+  $("loop").addEventListener("click", () => {
+    if (!source) return;
+    const bar = barAt(source.time());
+    if (!part) { part = { from: bar.start }; toast("Bagiannya mulai dari sini. Tekan lagi di ujung bagiannya."); }
+    else if (!part.to) {
+      // Boleh juga ditandai dari belakang ke depan
+      part = bar.end > part.from + 0.1 ? { from: part.from, to: bar.end } : { from: bar.start, to: barAt(part.from).end };
+      toast("Bagian ini diulang terus.");
+      seek(part.from);
+    } else part = null;
+    drawLoop();
+  });
+  function drawLoop() {
+    const total = song.analysis.duration;
+    $("loop").textContent = !part ? "Ulangi" : part.to ? "Stop" : "Sampai sini";
+    $("loop").classList.toggle("lit", !!part);
+    $("seek-track").style.setProperty("--a", part ? part.from / total : 0);
+    $("seek-track").style.setProperty("--b", part ? (part.to || part.from + total * 0.006) / total : 0);
+    for (const b of marks.bars.length ? [...marks.bars, ...marks.blocks.filter((x) => x.line)] : marks.blocks) b.el.classList.toggle("in-loop", !!(part && part.to && b.start < part.to - 0.1 && b.end > part.from + 0.1));
   }
 
   /* ================= LIRIK ================= */
@@ -167,7 +238,7 @@
       const chosen = mine.lyricId || song.lrclib_id;
       if (chosen) { const r = await api.getLyrics(chosen); if (r && await applyLyrics(r)) { mine.lyricId = chosen; return; } }
       if (!song.title) return;
-      const list = await api.searchLyrics({ title: song.title, artist: song.artist, duration: song.analysis.duration });
+      const list = await api.huntLyrics([{ title: song.title, artist: song.artist }], song.analysis.duration);
       const best = list.find((r) => r.synced);
       // Hanya dipasang otomatis kalau panjang lagunya cocok
       if (best && song.artist && Math.abs(best.duration - song.analysis.duration) <= 4) {
@@ -198,7 +269,7 @@
     $("lyric-status").textContent = "Mencari di LRCLIB";
     $("lyric-list").replaceChildren();
     try {
-      const list = (await api.searchLyrics({ title, artist: $("l-artist").value.trim(), duration: song.analysis.duration })).filter((r) => r.synced);
+      const list = (await api.huntLyrics([{ title, artist: $("l-artist").value.trim() }], song.analysis.duration)).filter((r) => r.synced);
       $("lyric-status").textContent = list.length ? "Pilih yang panjangnya paling dekat dengan " + clock(song.analysis.duration) + "." : "Tidak ada lirik bertanda waktu untuk judul ini. Coba tulis judul atau penyanyinya dengan ejaan lain.";
       const items = list.slice(0, 12).map((r) => pick(r.title, `${r.artist}, ${clock(r.duration)}${r.album ? ", " + r.album : ""}`, mine.lyricId === r.id && !!lines, async () => {
         await applyLyrics(r);
@@ -325,7 +396,9 @@
     marks.chords.sort((a, b) => a.start - b.start);
     active = { block: -2, bar: -2, beat: -2, word: -2, chord: -2 };
     shapes();
+    $("now").dataset.key = "";
     update(true);
+    drawLoop();
   }
 
   function drawBars(block) {
@@ -423,7 +496,7 @@
   });
   function setInstrument(v) {
     prefs.instrument = v;
-    savePrefs(); shapes(); tune(); settings();
+    savePrefs(); shapes(); tune(); settings(); drawModes();
     active.chord = -2;
     update();
   }
@@ -488,6 +561,7 @@
     prefs.shapes[key] = (shapeOf(opened.name) + d + n) % n;
     if (!prefs.shapes[key]) delete prefs.shapes[key];
     savePrefs(); shapes(); tune(); showCard();
+    if (active.chord >= 0) showNow(active.chord); else showNow(0);
     focusShape(opened.name);
     if (!source || !source.playing) hearChord();
   }
@@ -501,7 +575,7 @@
     showCard();
     if (!source || !source.playing) hearChord();
   });
-  document.addEventListener("pointerdown", (e) => { if (opened && !e.target.closest("#card, .ch, .shape")) closeCard(); });
+  document.addEventListener("pointerdown", (e) => { if (opened && !e.target.closest("#card, .ch, .shape, #now")) closeCard(); });
   window.addEventListener("resize", () => closeCard());
 
   /* ================= JALAN BARENG LAGU ================= */
@@ -522,22 +596,42 @@
   function update(quiet) {
     const t = source ? source.time() : 0;
     const total = song.analysis.duration;
+    if (part && part.to && source && source.playing && t >= part.to - 0.02 && t < part.to + 1) { source.seek(part.from); return; }
     $("t-now").textContent = clock(t);
     $("seek-track").style.setProperty("--p", Math.min(1, t / total).toFixed(4));
     if (document.activeElement !== $("seek") || (source && source.playing)) $("seek").value = t;
     $("seek").setAttribute("aria-valuetext", clock(t));
     const started = t > 0 || (source && source.playing);
-    if (!started) { for (const [k, l] of [["block", marks.blocks], ["bar", marks.bars], ["beat", marks.beats], ["word", marks.words], ["chord", marks.chords]]) mark(k, l, -1); return; }
+    if (!started) { showNow(0); for (const [k, l] of [["block", marks.blocks], ["bar", marks.bars], ["beat", marks.beats], ["word", marks.words], ["chord", marks.chords]]) mark(k, l, -1); return; }
     const block = mark("block", marks.blocks, t, true);
     const bar = mark("bar", marks.bars, t, true);
     mark("beat", marks.beats, t);
     mark("word", marks.words, t, true);
     const c = mark("chord", marks.chords, t);
-    if (c) focusShape(c.name);
+    if (c) { focusShape(c.name); showNow(active.chord); }
     if (quiet || !prefs.scroll || !source.playing || performance.now() - userScrolled < 4000) return;
-    const target = bar || (block && block.line ? block : null);
+    // Setelah tombol putar ditekan atau posisinya dipindah, barisnya dicari walau belum berganti
+    const target = bar || (block && block.line ? block : null) || (chase && (marks.bars[active.bar] || marks.blocks[active.block]));
+    chase = false;
     if (target) follow(target.el);
   }
+
+  /** Chord sekarang dan berikutnya, selalu kelihatan walau lembarnya digulir. */
+  function showNow(i) {
+    const now = marks.chords[i];
+    if (!now) return;
+    const next = marks.chords.slice(i + 1).find((x) => x.name !== now.name);
+    const key = [now.name, next && next.name, prefs.instrument, shapeOf(now.name)].join();
+    if ($("now").dataset.key === key) return;
+    $("now").dataset.key = key;
+    const cell = (label, name) => {
+      const b = h("button", { type: "button", "data-chord": name }, h("span", null, h("small", null, label), h("b", null, chord.pretty(name))));
+      b.insertAdjacentHTML("beforeend", diagram.render(name, prefs.instrument, shapeOf(name)));
+      return b;
+    };
+    $("now").replaceChildren(...[cell("Sekarang", now.name), next && cell("Berikutnya", next.name)].filter(Boolean));
+  }
+  $("now").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) openChord(b.dataset.chord, b); });
 
   function follow(el) {
     const r = el.getBoundingClientRect();
@@ -559,6 +653,8 @@
   let wake = null;
   function onState() {
     if (!source) return;
+    keepClick();
+    drawModes();
     const on = source.playing;
     $("play").innerHTML = on ? ICON.pause : ICON.play;
     $("play").setAttribute("aria-label", on ? "Jeda" : "Mainkan");
@@ -569,16 +665,30 @@
     if (!on && wake) wake.release();
   }
 
+  let counting = false;
+  async function countIn() {
+    const a = song.analysis;
+    counting = true;
+    $("play").setAttribute("aria-label", "Batal");
+    try {
+      return await clicker.count(parseInt(a.time_sig, 10) || 4, 60 / (a.bpm || 100) / rate, (n) => { $("play").textContent = n; });
+    } catch (_) { return true; } finally { counting = false; onState(); }
+  }
+
   async function toggle() {
     if (!source) return;
+    if (counting) { clicker.stop(); return; }
     if (source.playing) return source.pause();
     userScrolled = -Infinity;
+    chase = true;
+    if (prefs.count && !tap && !(await countIn())) return;
     try { await source.play(); } catch (_) { toast("Browser menolak memutar lagunya. Tekan sekali lagi."); }
   }
   function seek(t) {
     if (!source) return;
     source.seek(Math.max(0, Math.min(song.analysis.duration - 0.05, t)));
     userScrolled = -Infinity;
+    chase = true;
     update();
   }
 
@@ -631,14 +741,8 @@
     // Fokus dikembalikan ke tombol yang sama setelah digambar ulang
     const buttons = [...$("opts").querySelectorAll("button")];
     const at = buttons.indexOf(document.activeElement);
-    const sound = (key) => (v) => { prefs[key] = v; savePrefs(); tune(); settings(); };
-    const isSynth = sourceKind === "synth";
     $("opts").replaceChildren(...[
-      song.youtube_id ? choice("Suara dari", [[false, "Synth"], [true, "Video"]], mine.video, (v) => { mine.video = v; saveMine(); chooseSource(); }) : null,
-      isSynth && song.melody ? choice("Suara melodi", onoff, prefs.melodySound, sound("melodySound"), "Suling") : null,
-      isSynth ? choice("Suara chord", onoff, prefs.chordSound, sound("chordSound"), { guitar: "Gitar", ukulele: "Ukulele", piano: "Piano" }[prefs.instrument]) : null,
-      isSynth ? choice("Suara ketukan", onoff, prefs.beatSound, sound("beatSound"), "Taiko") : null,
-      choice("Kecepatan lagu", [[0.5, "0,5"], [0.75, "0,75"], [1, "1"], [1.25, "1,25"]], rate, (v) => { rate = v; if (source) source.rate(v); head(); settings(); }),
+      choice("Kecepatan lagu", [[0.5, "0,5"], [0.75, "0,75"], [1, "1"], [1.25, "1,25"]], rate, (v) => { rate = v; if (source) source.rate(v); keepClick(); head(); settings(); }),
       step("Capo", mine.capo ? "Fret " + mine.capo : "Tidak", (d) => { mine.capo = Math.max(0, Math.min(9, mine.capo + d)); redrawAll(); },
         best ? `Paling gampang dengan capo di fret ${best}` : "Tanpa capo sudah paling gampang"),
       choice("Chord sederhana", onoff, prefs.simple, (v) => { prefs.simple = v; savePrefs(); tune(); draw(); settings(); }, "G7 jadi G, Am7 jadi Am"),
@@ -659,7 +763,7 @@
     $("e-yt").value = song.youtube_id ? "https://youtu.be/" + song.youtube_id : "";
     $("settings").showModal();
   });
-  for (const d of [$("settings"), $("lyrics")]) {
+  for (const d of [$("settings"), $("lyrics"), $("mode")]) {
     d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
   }
 

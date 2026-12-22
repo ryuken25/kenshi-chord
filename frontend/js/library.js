@@ -17,7 +17,7 @@
       list.append(...items.map(ui.songRow));
       shown += items.length;
       if (!shown) {
-        const text = $("q").value.trim() ? "Belum ada lagu yang cocok. Kamu bisa buat chordnya dari file lagu." : "Koleksi masih kosong.";
+        const text = $("q").value.trim() ? "Belum ada lagu yang cocok. Tekan Cari chord untuk membuatnya dari link YouTube atau file." : "Koleksi masih kosong.";
         list.replaceChildren(ui.h("li", { class: "empty" }, text));
       }
       $("count").textContent = total ? total + " lagu" : "";
@@ -27,6 +27,7 @@
     }
   }
 
+  $("q").value = (new URLSearchParams(location.search).get("q") || "").slice(0, 100);
   let wait;
   $("q").addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(load, 250); });
   $("sort").addEventListener("change", () => load());

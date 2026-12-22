@@ -153,3 +153,36 @@ test("melodi dirapikan ke ketukan tanpa tumpang tindih", () => {
   out.slice(1).forEach((x, i) => assert.ok(out[i].t + out[i].d <= x.t + 1e-9));
   assert.deepEqual(arrange.tidyMelody(null, []), []);
 });
+
+test("judul video YouTube jadi judul dan penyanyi", () => {
+  const titles = require("../js/titles.js");
+  const cases = [
+    ["Tulus - Hati-Hati di Jalan (Official Lyric Video)", "Tulus", "Hati-Hati di Jalan", "Tulus"],
+    ["YOASOBI「アイドル」 Official Music Video", "Ayase / YOASOBI", "アイドル", "YOASOBI"],
+    ["米津玄師  - Lemon / Kenshi Yonezu", "Kenshi Yonezu", "Lemon", "米津玄師"],
+    ["NewJeans (뉴진스) 'Ditto' Official MV (side A)", "HYBE LABELS", "Ditto", "NewJeans"],
+    ["Lemon", "Kenshi Yonezu - Topic", "Lemon", "Kenshi Yonezu"],
+    ["Noah - Separuh Aku | Official Video", "NOAH", "Separuh Aku", "Noah"],
+    ["Video Killed the Radio Star", "The Buggles - Topic", "Video Killed the Radio Star", "The Buggles"]
+  ];
+  for (const [name, channel, title, artist] of cases) {
+    const g = titles.guess(name, channel);
+    assert.deepEqual([g.title, g.artist], [title, artist], name);
+    assert.deepEqual(g.tries[0], { title, artist });
+  }
+  assert.equal(titles.fromFile("01. Artis - Judul (Official Audio).mp3").title, "Judul");
+  assert.ok(titles.alike("Café del Mar", "cafe del mar (live)"));
+  assert.ok(!titles.alike("Dan", "Hujan Turun Lagi Kemarin".slice(0, 5)));
+});
+
+test("latihan bawaan lolos pemeriksaan yang sama dengan lagu tersimpan", () => {
+  const practice = require("../js/practice.js");
+  for (const row of practice.list) {
+    const s = practice.get(row.id);
+    assert.equal(s.analysis.chords.length, 16);
+    assert.ok(Math.abs(s.analysis.duration - row.duration) < 0.01);
+    assert.ok(s.melody.every(([t, d, n], i) => t >= 0 && d > 0 && t + d <= s.analysis.duration && n > 55 && n < 90 && (!i || t >= s.melody[i - 1][0])));
+    assert.doesNotThrow(() => require("../api/_lib/validate").analysis(s.analysis));
+  }
+  assert.equal(practice.get("bukan"), null);
+});

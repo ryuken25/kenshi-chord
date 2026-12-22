@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kenshi Chord, cari chord dari file lagumu</title>
-  <meta name="description" content="Pilih file lagu dan Kenshi Chord menuliskan chord, ketukan, dan liriknya. Semua dihitung di perangkatmu." />
-  <meta name="theme-color" content="#1b2a5c" />
+  <title>Kenshi Chord, cari chord dari YouTube atau file lagu</title>
+  <meta name="description" content="Tempel link YouTube atau pilih file lagu, lalu Kenshi Chord menuliskan chord, ketukan, dan liriknya. Semua dihitung di perangkatmu." />
+  <meta name="theme-color" content="#f4b81c" />
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+1:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" />
   <link rel="stylesheet" href="/css/style.css" />
   <script src="/js/theme.js"></script>
 </head>
@@ -20,7 +20,7 @@
       <nav aria-label="Utama">
         <button type="button" class="cta" data-find>Cari chord</button>
         <a href="/library.html">Koleksi</a>
-        <button type="button" id="theme-btn">Mode gelap</button>
+        <button type="button" id="theme-btn" aria-label="Ganti terang atau gelap">Gelap</button>
       </nav>
     </div>
   </header>
@@ -28,20 +28,25 @@
   <main>
     <section class="hero">
       <div class="wrap">
-        <div class="hero-text">
-          <h1>Chord dari file lagumu</h1>
-          <p>Pilih lagunya, tunggu sebentar, lalu main bareng. Chordnya jalan mengikuti lagu, bentuk jarinya menyesuaikan gitar, ukulele, atau piano.</p>
-          <div class="row"><button class="btn btn-main btn-big" type="button" data-find>Cari chord</button><a class="link" href="/library.html">Buka koleksi</a></div>
-          <p class="small muted">File lagunya dibaca di perangkatmu dan tidak disimpan.</p>
-        </div>
-        <img class="armor" src="/assets/zirah.webp" srcset="/assets/zirah-sm.webp 520w, /assets/zirah.webp 960w" sizes="(max-width: 860px) 60vw, 400px" alt="Zirah samurai dari abad ke-14 di atas penyangga kayu, helmnya kosong dan bertanduk panjang" width="960" height="1767" />
-        <img class="sword" src="/assets/katana.webp" alt="Katana di dalam sarung hitam" width="1400" height="163" />
+        <h1>Mau main lagu apa?</h1>
+        <form class="ask" id="ask" novalidate>
+          <input type="text" id="ask-text" inputmode="url" autocomplete="off" maxlength="300" aria-label="Link YouTube atau judul lagu" placeholder="Tempel link YouTube atau tulis judul" />
+          <button class="btn btn-main">Cari chord</button>
+        </form>
+        <p class="ways">Atau <button type="button" data-find="file">pilih file lagu</button> dan <button type="button" data-find="mic">dengarkan lewat mikrofon</button>. Lagunya dibaca di perangkatmu dan tidak disimpan.</p>
       </div>
+      <img class="armor" src="/assets/zirah.webp" srcset="/assets/zirah-sm.webp 520w, /assets/zirah.webp 960w" sizes="(max-width: 860px) 80vw, 560px" alt="Zirah samurai dari abad ke-14, helmnya kosong dan bertanduk panjang" width="960" height="1767" />
     </section>
+    <img class="sword" src="/assets/katana.webp" alt="Katana di dalam sarung hitam" width="1400" height="163" />
 
-    <section class="section wrap">
+    <section class="section wrap first">
       <div class="section-head"><h2>Baru masuk</h2><a href="/library.html">Lihat semua</a></div>
       <ul class="songs" id="recent"><li class="empty">Memuat koleksi</li></ul>
+    </section>
+    <section class="section wrap">
+      <div class="section-head"><h2>Latihan</h2></div>
+      <p class="muted lead">Tiga putaran chord pendek untuk memanaskan jari. Temponya bisa dipelankan.</p>
+      <ul class="songs" id="practice"></ul>
     </section>
   </main>
   <footer class="foot">
@@ -53,6 +58,10 @@
   <script src="/js/chord-utils.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/list.js"></script>
+  <script src="/js/titles.js"></script>
+  <script src="/js/practice.js"></script>
+  <script src="/js/sheet.js"></script>
+  <script src="/js/player.js"></script>
   <script src="/js/engine/dsp.js"></script>
   <script src="/js/engine/analyze.js"></script>
   <script src="/js/align.js"></script>

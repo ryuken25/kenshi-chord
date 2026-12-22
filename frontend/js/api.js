@@ -44,6 +44,9 @@
   }
   const slim = (r) => ({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, synced: r.syncedLyrics || "", plain: r.plainLyrics || "" });
 
+  const rank = (list, duration) => list.map(slim).filter((r) => r.synced || r.plain)
+    .sort((a, b) => !a.synced - !b.synced || Math.abs(a.duration - duration) - Math.abs(b.duration - duration));
+
   const api = {
     listSongs: ({ q = "", sort = "", offset = 0 } = {}) => call("/api/songs?" + new URLSearchParams({ q, sort, offset })),
     getSong: (id) => call("/api/songs/" + encodeURIComponent(id), token(id) ? { headers: { "X-Edit-Token": token(id) } } : {}),
@@ -64,8 +67,24 @@
     /** Yang panjangnya paling dekat dulu. Yang tanpa tanda waktu ikut di belakang. */
     async searchLyrics({ title, artist, duration }) {
       const list = (await lrc("/search?" + new URLSearchParams({ track_name: title, ...(artist ? { artist_name: artist } : {}) }))) || [];
-      return list.map(slim).filter((r) => r.synced || r.plain)
-        .sort((a, b) => !a.synced - !b.synced || Math.abs(a.duration - duration) - Math.abs(b.duration - duration));
+      return rank(list, duration);
+    },
+    /**
+     * Coba beberapa tebakan judul dan penyanyi sampai ada lirik bertanda waktu yang panjangnya pas.
+     * @param {Array<{title, artist}>} tries
+     */
+    async huntLyrics(tries, duration) {
+      let best = [];
+      for (const { title, artist } of tries) {
+        const list = await api.searchLyrics({ title, artist, duration });
+        if (list.some((r) => r.synced && Math.abs(r.duration - duration) <= 4)) return list;
+        if (list.length && (!best.length || (!best[0].synced && list[0].synced))) best = list;
+      }
+      if (best.length || !tries.length) return best;
+      // Ejaan penyanyinya sering beda, jadi dicari bebas lalu disaring dari judulnya
+      const { title, artist } = tries[0];
+      const free = (await lrc("/search?" + new URLSearchParams({ q: title + " " + artist }))) || [];
+      return rank(free.filter((r) => window.KC.titles.alike(r.trackName, title)), duration);
     },
     getLyrics: (id) => lrc("/get/" + id).then((r) => (r ? slim(r) : null)),
 
