@@ -192,17 +192,19 @@ This is the active development target. 8 stages, run sequentially in `main(url, 
 
 ### Frontend (`frontend/`)
 
-Vanilla HTML/CSS/JS, no bundler. `npm run build` only copies the pinned onnxruntime-web files into `/vendor` (gitignored). Pages: `index.html` (pick file, detect, save), `library.html`, `song.html?id=`.
+Vanilla HTML/CSS/JS, no bundler. `npm run build` only copies the pinned onnxruntime-web files into `/vendor` (gitignored). Pages: `index.html`, `library.html`, `song.html?id=`. "Cari chord" is a dialog, `js/find.js`, injected on all three; any `[data-find]` element opens it.
 
-- **`js/engine/`** (UMD, runs in workers and in Node): `dsp.js` = CQT and log-mel matching the features the models were trained on; `analyze.js` = `runOp` (one unit of heavy work) and `analyze(y, exec, onProgress)`; `worker.js` = thin wrapper. `js/detect.js` decodes audio and spreads ops over a worker pool. ONNX runs single-threaded per worker on purpose: threaded WASM needs COOP/COEP headers, which would break the YouTube embed.
+- **`js/engine/`** (UMD, runs in workers and in Node): `dsp.js` = CQT and log-mel matching the features the models were trained on; `analyze.js` = `runOp` (one unit of heavy work) and `analyze(y, exec, onProgress)`; `worker.js` = thin wrapper. `runMelody` turns Basic Pitch output into one melody line. `lyrics-worker.js` is a module worker running Whisper through transformers.js from jsdelivr. `js/detect.js` decodes audio and spreads ops over a worker pool. ONNX runs single-threaded per worker on purpose: threaded WASM needs COOP/COEP headers, which would break the YouTube embed.
 - **Analysis format** (stored in `songs.analysis`): `{v:1, duration, bpm, key:"F# major", time_sig, beats:[sec], downbeats:[beat index], chords:[[beat index, name]]}`. Chord names use sharps and the 14 qualities in `TONES` (`chord-utils.js`), or `N`. `api/_lib/validate.js` rebuilds it field by field; change both together and bump `v`.
+- **Melody** (`songs.melody`): `[[start sec, length sec, midi], ...]` or null for songs saved before it existed. Posting the same file again fills it in.
+- **Own lyrics** (`songs.own_lyrics`): `[{t, end?, words:[{w, r?, t?}]}]`, pasted, transcribed or tapped by the uploader. They may be copyrighted, so the API returns them only with the edit key. `js/align.js` (no DOM) times them.
 - **`js/sheet.js`**: analysis + timed lyrics → blocks (`line` or `bars`). No DOM.
-- **`js/song.js`** renders and follows playback, **`js/player.js`** has the audio file, YouTube and silent sources.
+- **`js/song.js`** renders and follows playback, **`js/player.js`** has `SynthSource` (flute melody, koto chords, taiko beats, scheduled in Web Audio) and `YouTubeSource`.
 - **`js/chord-diagram.js`** finds fingerings by search, so every detectable chord has a shape; `COMMON` holds the customary ones.
 - **`api/`**: Vercel functions. Anyone can POST a song (40 per IP hash per day); PATCH/DELETE need the edit token kept in the uploader's localStorage, or `ADMIN_TOKEN`.
 - **Models** are immutable-cached: a changed model needs a new file name.
 
-Rules: audio is never uploaded. Lyrics come live from LRCLIB and are not stored, except public-domain ones added by `scripts/seed.js`. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: kendo indigo, white, red ribbon, and sashiko stitches for beats and the seek bar.
+Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: kendo indigo, white, red ribbon, sashiko stitches for beats, a katana for progress and seeking (`.blade`, driven by `--p` 0 to 1), a kamon crest generated from each song id (`ui.kamon`), and the samurai from `scripts/art.js`.
 
 ### Key gotchas
 

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const chord = require("../js/chord-utils.js");
 const diagram = require("../js/chord-diagram.js");
 const sheet = require("../js/sheet.js");
+const align = require("../js/align.js");
 const v = require("../api/_lib/validate.js");
 const dsp = require("../js/engine/dsp.js");
 
@@ -83,4 +84,40 @@ test("CQT menaruh A4 di bin yang benar", () => {
   const row = dsp.cqtFrames(y, 14, 15);
   const top = row.indexOf(Math.max(...row));
   assert.equal(top, Math.round(24 * Math.log2(440 / 32.703)));
+});
+
+test("teks tempelan dibersihkan dari chord dan penanda bagian", () => {
+  assert.deepEqual(align.textLines("[Chorus]\nAm  G/B  C\nhalo dunia\n\n [Am]satu [G]dua "), ["halo dunia", "satu dua"]);
+});
+
+test("teks dicocokkan dengan kata yang terdengar", () => {
+  const heard = "satu dia tiga lima enam".split(" ").map((w, i) => ({ w, t: 2 + i, end: 2.8 + i }));
+  const { lines, match } = align.toWords(["satu dua tiga", "empat lima enam"], heard, 20);
+  assert.deepEqual(lines.map((l) => l.t), [2, 4.5]);
+  assert.ok(match > 0.6);
+  assert.equal(align.toWords(["halo semua"], [], 20).match, 0);
+});
+
+test("tanpa transkrip, baris mengikuti melodi", () => {
+  const melody = [[5, 2, 60], [10, 2, 62]];
+  assert.deepEqual(align.toMelody(["aaaa", "bbbb"], melody, 20).map((l) => l.t), [5, 10]);
+  assert.ok(align.toMelody(["satu", "dua"], null, 20).every((l) => l.t > 0 && l.t < 20));
+});
+
+test("transkrip yang berulang dipotong", () => {
+  const heard = Array.from({ length: 40 }, (_, i) => ({ w: "la", t: i, end: i + 0.5 }));
+  assert.ok(align.dropLoops(heard).length <= 4);
+  assert.equal(align.fromHeard([{ w: "satu", t: 1, end: 1.4 }, { w: "dua", t: 1.5, end: 1.9 }, { w: "tiga", t: 5, end: 5.5 }]).length, 2);
+});
+
+test("validasi melodi dan lirik sendiri", () => {
+  assert.deepEqual(v.melody([[0.123, 0.5, 60]]), [[0.12, 0.5, 60]]);
+  for (const m of [[[0, 1, 200]], [[3, 1, 60], [1, 1, 60]], "x", [[0, 1]]]) assert.throws(() => v.melody(m), { status: 400 });
+  assert.deepEqual(v.ownLyrics([{ t: 1, words: [{ w: "halo", x: 1 }] }]), [{ t: 1, words: [{ w: "halo" }] }]);
+  for (const l of [[{ t: 5, words: [{ w: "a" }] }, { t: 1, words: [{ w: "b" }] }], [{ t: 1, words: [] }], [{ t: 1, words: [{ w: "" }] }], [null]]) assert.throws(() => v.ownLyrics(l), { status: 400 });
+});
+
+test("voicing chord berisi bas dan semua nadanya", () => {
+  assert.deepEqual(chord.voicing("Am"), [45, 57, 60, 64]);
+  assert.deepEqual(chord.voicing("N"), []);
 });

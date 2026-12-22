@@ -229,6 +229,80 @@
     return out;
   }
 
+  /* ====================== MELODI ====================== */
+  const PITCH = { samples: 43844, hop: 256, overlap: 30, frames: 172, keys: 88, low: 21, from: 50, to: 84 };
+
+  /** Nada utama lagu sebagai [[mulai, lama, nomor MIDI], ...] dalam detik. */
+  async function runMelody(y, exec, onStep) {
+    const { hop, overlap, frames, keys } = PITCH;
+    const half = overlap / 2;
+    const total = Math.floor(y.length / hop);
+    const kept = frames - overlap;
+    const notes = new Float32Array(total * keys);
+    const onsets = new Float32Array(total * keys);
+    const windows = Math.ceil(total / kept);
+    let done = 0;
+    await Promise.all(Array.from({ length: windows }, (_, w) => exec("pitch", { at: (w * kept - half) * hop }).then((out) => {
+      for (let i = 0; i < kept; i++) {
+        const f = w * kept + i;
+        if (f >= total) break;
+        const row = (i + half) * keys;
+        notes.set(out.note.subarray(row, row + keys), f * keys);
+        onsets.set(out.onset.subarray(row, row + keys), f * keys);
+      }
+      onStep(++done / windows);
+    })));
+    return pickMelody(notes, onsets, total);
+  }
+
+  /** Satu jalur nada lewat Viterbi. Keadaan terakhir berarti sedang tidak ada melodi. */
+  function pickMelody(notes, onsets, total) {
+    const { keys, low, from, to, hop } = PITCH;
+    const n = to - from + 1;
+    const rest = n;
+    const at = (f, k) => f * keys + from - low + k;
+    let score = new Float32Array(n + 1);
+    const back = new Uint8Array(total * (n + 1));
+    for (let f = 0; f < total; f++) {
+      const next = new Float32Array(n + 1);
+      let best = 0;
+      for (let k = 1; k <= n; k++) if (score[k] > score[best]) best = k;
+      for (let k = 0; k <= n; k++) {
+        const stay = score[k];
+        const jump = score[best] - (k === rest || best === rest ? 1.25 : 2.5);
+        back[f * (n + 1) + k] = stay >= jump ? k : best;
+        let gain = 0.3;
+        if (k !== rest) {
+          // Melodi biasanya suara yang paling atas, jadi nada tinggi sedikit diutamakan
+          const p = notes[at(f, k)];
+          gain = p * (0.6 + 1.8 * (k / n));
+        }
+        next[k] = Math.max(stay, jump) + gain;
+      }
+      score = next;
+    }
+    let state = score.indexOf(Math.max(...score));
+    const path = new Uint8Array(total);
+    for (let f = total - 1; f >= 0; f--) { path[f] = state; state = back[f * (n + 1) + state]; }
+
+    const out = [];
+    const sec = hop / dsp.SR;
+    let start = 0;
+    const close = (end) => {
+      const k = path[start];
+      if (k !== rest && (end - start) * sec >= 0.09) out.push([round(start * sec, 2), round((end - start) * sec, 2), from + k]);
+      start = end;
+    };
+    for (let f = 1; f < total; f++) {
+      const same = path[f] === path[f - 1];
+      const hit = same && path[f] !== rest && f - start > 8 && onsets[at(f, path[f])] > 0.5
+        && onsets[at(f, path[f])] >= onsets[at(f - 1, path[f])] && f + 1 < total && onsets[at(f, path[f])] > onsets[at(f + 1, path[f])];
+      if (!same || hit) close(f);
+    }
+    close(total);
+    return out;
+  }
+
   /**
    * Satu pekerjaan berat. Dipanggil di dalam worker, dan langsung di Node saat tes.
    * ctx = { y, session(nama) → InferenceSession, Tensor }
@@ -240,6 +314,14 @@
       const s = await ctx.session("beat");
       const out = await s.run({ spect: new ctx.Tensor("float32", args.input, [1, BEAT.chunk, dsp.MEL.mels]) });
       return { beat: Float32Array.from(out.beat.data), down: Float32Array.from(out.downbeat.data) };
+    }
+    if (op === "pitch") {
+      const s = await ctx.session("pitch");
+      const input = new Float32Array(PITCH.samples);
+      const from = Math.max(0, args.at);
+      input.set(ctx.y.subarray(from, args.at + PITCH.samples), from - args.at);
+      const out = await s.run({ [s.inputNames[0]]: new ctx.Tensor("float32", input, [1, PITCH.samples, 1]) });
+      return { note: Float32Array.from(out["StatefulPartitionedCall:1"].data), onset: Float32Array.from(out["StatefulPartitionedCall:2"].data) };
     }
     if (op === "chord") {
       const s = await ctx.session("chord");
@@ -363,7 +445,7 @@
     };
   }
 
-  const api = { ANALYSIS_VERSION, analyze, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
+  const api = { ANALYSIS_VERSION, analyze, runMelody, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KCAnalyze = api;
 })(typeof self !== "undefined" ? self : globalThis);

@@ -56,9 +56,38 @@ function analysis(a) {
   };
 }
 
+/** Melodi = [[mulai, lama, nomor MIDI], ...] */
+function melody(m) {
+  if (m === null || m === undefined) return null;
+  if (!Array.isArray(m) || m.length > 5000) bad("Melodi tidak valid");
+  return m.map((n, i) => {
+    if (!Array.isArray(n) || n.length !== 3 || !isNum(n[0], 0, 1000) || !isNum(n[1], 0.01, 60) || !isInt(n[2], 21, 108) || (i && n[0] < m[i - 1][0])) bad("Melodi tidak valid");
+    return [Math.round(n[0] * 100) / 100, Math.round(n[1] * 100) / 100, n[2]];
+  });
+}
+
+/** Lirik sendiri = [{ t, end?, words: [{ w, r?, t? }] }] */
+function ownLyrics(list) {
+  if (list === null || list === undefined) return null;
+  if (!Array.isArray(list) || list.length > 400) bad("Lirik terlalu panjang");
+  let last = 0;
+  return list.map((l) => {
+    if (!l || !isNum(l.t, last, 1000) || !Array.isArray(l.words) || !l.words.length || l.words.length > 80) bad("Lirik tidak valid");
+    last = l.t;
+    const out = { t: Math.round(l.t * 100) / 100, words: l.words.map((w) => {
+      const word = { w: text(w && w.w, 80, "Kata", true) };
+      if (w.r) word.r = text(w.r, 120, "Romaji");
+      if (w.t !== undefined) { if (!isNum(w.t, 0, 1000)) bad("Lirik tidak valid"); word.t = Math.round(w.t * 100) / 100; }
+      return word;
+    }) };
+    if (l.end !== undefined) { if (!isNum(l.end, l.t, 1000)) bad("Lirik tidak valid"); out.end = Math.round(l.end * 100) / 100; }
+    return out;
+  });
+}
+
 function hash(v) {
   if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) bad("Sidik file tidak valid");
   return v;
 }
 
-module.exports = { text, youtubeId, lrclibId, analysis, hash, YOUTUBE };
+module.exports = { text, youtubeId, lrclibId, analysis, melody, ownLyrics, hash, YOUTUBE };

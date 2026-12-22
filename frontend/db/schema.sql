@@ -22,3 +22,8 @@ CREATE TABLE IF NOT EXISTS songs (
 CREATE INDEX IF NOT EXISTS songs_created_idx ON songs (created_at DESC);
 CREATE INDEX IF NOT EXISTS songs_youtube_idx ON songs (youtube_id) WHERE youtube_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS songs_ip_idx ON songs (ip_hash, created_at);
+
+-- Ronde 2. Suara dimainkan synth dari melodi dan chord. Kolom audio_url tidak dipakai lagi.
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS melody jsonb;
+-- Lirik yang ditempel atau ditranskrip penyimpan lagu. Hanya dikirim ke pemegang kunci edit.
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS own_lyrics jsonb;

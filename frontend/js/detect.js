@@ -1,7 +1,7 @@
 /* =================================================================
    KENSHICHORD — DETECT
    File audio dari pengunjung → hasil analisis, semuanya di perangkat ini.
-   Audio tidak pernah dikirim ke server.
+   Audio tidak pernah dikirim ke server dan tidak pernah disimpan.
    ================================================================= */
 
 (function () {
@@ -12,7 +12,8 @@
   const MIN_SECONDS = 5;
   const MODELS = {
     chord: { url: "/models/btc-chord-v1.onnx", bytes: 13068670 },
-    beat:  { url: "/models/beat-this-small-v1.onnx", bytes: 9500000 }
+    beat:  { url: "/models/beat-this-small-v1.onnx", bytes: 9500000 },
+    pitch: { url: "/models/basic-pitch-v1.onnx", bytes: 230444 }
   };
 
   class DetectError extends Error {}
@@ -25,18 +26,20 @@
 
   /** Kumpulan worker sederhana. Pekerjaan berikutnya diambil worker yang menganggur. */
   class Pool {
-    constructor(size) {
+    constructor(size, make = () => new Worker("/js/engine/worker.js"), onProgress = () => {}) {
       this.queue = [];
       this.pending = new Map();
       this.nextId = 1;
       this.workers = Array.from({ length: size }, () => {
-        const w = new Worker("/js/engine/worker.js");
+        const w = make();
         w.busy = null;
         w.onmessage = (e) => {
+          if (e.data.progress) return onProgress(e.data.progress);
           const job = this.pending.get(e.data.id);
           this.pending.delete(e.data.id);
           w.busy = null;
-          if (job) e.data.error ? job.reject(new Error(e.data.error)) : job.resolve(e.data.result);
+          if (job && e.data.error) job.reject(new Error(e.data.error));
+          else if (job) job.resolve(e.data.result);
           this.next();
         };
         w.onerror = (e) => {
@@ -105,11 +108,12 @@
   let modelCache = null;
   function loadModels(onProgress = () => {}) {
     if (modelCache) return modelCache;
-    const total = MODELS.chord.bytes + MODELS.beat.bytes;
+    const names = Object.keys(MODELS);
+    const total = names.reduce((n, k) => n + MODELS[k].bytes, 0);
     let got = 0;
     const tick = (n) => { got += n; onProgress(Math.min(1, got / total)); };
-    modelCache = Promise.all([fetchModel(MODELS.chord, tick), fetchModel(MODELS.beat, tick)])
-      .then(([chord, beat]) => ({ chord, beat }))
+    modelCache = Promise.all(names.map((k) => fetchModel(MODELS[k], tick)))
+      .then((list) => Object.fromEntries(names.map((k, i) => [k, list[i]])))
       .catch((e) => { modelCache = null; throw e; });
     return modelCache;
   }
@@ -141,7 +145,10 @@
     return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** onProgress(tahap, 0..1) dengan tahap "model" | "audio" | "beat" | "chord". */
+  /**
+   * onProgress(tahap, 0..1) dengan tahap "model" | "audio" | "beat" | "chord" | "melody".
+   * @returns {{ analysis, melody, y }} y hanya hidup di memori, untuk transkrip lirik
+   */
   async function run(buffer, onProgress = () => {}) {
     const [models, y] = await Promise.all([
       loadModels((p) => onProgress("model", p)),
@@ -151,12 +158,81 @@
     const pool = new Pool(poolSize());
     try {
       await pool.loadAll({ y, models });
-      return await window.KCAnalyze.analyze(y, (op, args) => pool.exec(op, args), onProgress);
+      const exec = (op, args) => pool.exec(op, args);
+      const [analysis, melody] = await Promise.all([
+        window.KCAnalyze.analyze(y, exec, onProgress),
+        window.KCAnalyze.runMelody(y, exec, (p) => onProgress("melody", p))
+      ]);
+      return { analysis, melody, y };
+    } finally {
+      pool.close();
+    }
+  }
+
+  /* ---------- Transkrip vokal, hanya kalau diminta ---------- */
+  async function to16k(y) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const ctx = new Ctx(1, Math.ceil((y.length / SR) * 16000), 16000);
+    const buf = ctx.createBuffer(1, y.length, SR);
+    buf.copyToChannel(y, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start();
+    return (await ctx.startRendering()).getChannelData(0);
+  }
+
+  /** Potong di titik paling pelan antara detik ke-20 dan ke-29, supaya kata tidak terbelah. */
+  function cutQuiet(y, rate) {
+    const out = [];
+    const step = Math.round(rate * 0.1);
+    let from = 0;
+    while (y.length - from > rate * 29) {
+      let best = from + rate * 29;
+      let low = Infinity;
+      for (let i = from + rate * 20; i < from + rate * 29; i += step) {
+        let e = 0;
+        for (let k = i; k < i + step * 2; k += 4) e += y[k] * y[k];
+        if (e < low) { low = e; best = i + step; }
+      }
+      out.push([from, best]);
+      from = best;
+    }
+    if (y.length - from > rate) out.push([from, y.length]);
+    return out;
+  }
+
+  /** @returns {Promise<Array<{w, t, end}>>} kata yang terdengar */
+  async function transcribe(y, language, onProgress = () => {}, signal) {
+    const audio = await to16k(y);
+    const parts = cutQuiet(audio, 16000);
+    const phone = poolSize() <= 2;
+    const files = {};
+    const pool = new Pool(Math.min(parts.length, phone ? 1 : 2), () => new Worker("/js/engine/lyrics-worker.js", { type: "module" }), (p) => {
+      files[p.file] = p;
+      const all = Object.values(files);
+      const total = all.reduce((s, x) => s + x.total, 0);
+      onProgress("model", Math.min(1, all.reduce((s, x) => s + x.loaded, 0) / Math.max(total, 77e6)));
+    });
+    const stop = new Promise((_, reject) => signal && signal.addEventListener("abort", () => reject(new DOMException("Dibatalkan", "AbortError")), { once: true }));
+    try {
+      return await Promise.race([stop, (async () => {
+        // Worker pertama mengunduh dulu, yang lain tinggal memakai simpanan browser
+        for (const w of pool.workers) await pool.send(w, "load");
+        onProgress("model", 1);
+        let done = 0;
+        const found = await Promise.all(parts.map(async ([a, b]) => {
+          const words = await pool.exec("words", { audio: audio.slice(a, b), at: a / 16000, language });
+          onProgress("words", ++done / parts.length);
+          return words;
+        }));
+        return window.KC.align.dropLoops(found.flat().sort((p, q) => p.t - q.t));
+      })()]);
     } finally {
       pool.close();
     }
   }
 
   window.KC = window.KC || {};
-  window.KC.detect = { run, sha256, loadModels, DetectError };
+  window.KC.detect = { run, transcribe, sha256, loadModels, DetectError };
 })();

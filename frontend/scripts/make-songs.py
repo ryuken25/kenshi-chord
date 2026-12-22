@@ -171,6 +171,7 @@ def render(song: dict, out: Path, slug: str) -> None:
             strum(name, t0, 0.3, 2.4)
 
     lyrics = []
+    melody = []
     bar = len(song["intro"])
     for _ in range(verses):
         for chords, text in song["lines"]:
@@ -183,6 +184,7 @@ def render(song: dict, out: Path, slug: str) -> None:
                     n, d = spec.split("/")
                     dur = float(d) * beat
                     if n != "-":
+                        melody.append([round(t, 2), round(dur * 0.94, 2), midi(n)])
                         add(lead(midi(n), dur * 0.96), t, 0.2)
                     t += dur
             lyrics.append({"t": words[0]["t"], "end": round(t, 3), "words": words})
@@ -201,7 +203,7 @@ def render(song: dict, out: Path, slug: str) -> None:
     with wave.open(str(out / f"{slug}.wav"), "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(SR)
         f.writeframes((y * 32767).astype("<i2").tobytes())
-    info = {"slug": slug, "title": song["title"], "artist": song["artist"], "credit": song["credit"], "truth": bars, "lyrics": lyrics}
+    info = {"slug": slug, "title": song["title"], "artist": song["artist"], "credit": song["credit"], "truth": bars, "melody": melody, "lyrics": lyrics}
     (out / f"{slug}.json").write_text(json.dumps(info, ensure_ascii=False, indent=1))
     print(slug, f"{total:.0f} detik")
 

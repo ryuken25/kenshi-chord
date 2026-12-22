@@ -18,7 +18,7 @@
     <div class="wrap">
       <a class="brand" href="/" aria-label="Kenshi Chord, ke beranda"><img src="/assets/favicon.svg" alt="" width="30" height="30" /><span>Kenshi Chord</span></a>
       <nav aria-label="Utama">
-        <a href="/">Cari chord</a>
+        <button type="button" class="cta" data-find>Cari chord</button>
         <a href="/library.html" aria-current="page">Koleksi</a>
         <button type="button" id="theme-btn">Mode gelap</button>
       </nav>
@@ -42,12 +42,17 @@
   <footer class="foot">
     <div class="wrap">
       <div class="seam"></div>
-      <p>Kenshi Chord memakai model terbuka BTC-ISMIR19 dan Beat This!. Lirik diambil langsung dari LRCLIB. Chord dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
+      <p>Kenshi Chord memakai model terbuka BTC-ISMIR19, Beat This!, Basic Pitch, dan Whisper. Lirik dicari di LRCLIB. Chord dan melodi dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
     </div>
   </footer>
   <script src="/js/chord-utils.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/list.js"></script>
+  <script src="/js/engine/dsp.js"></script>
+  <script src="/js/engine/analyze.js"></script>
+  <script src="/js/align.js"></script>
+  <script src="/js/detect.js"></script>
+  <script src="/js/find.js"></script>
   <script src="/js/library.js"></script>
 </body>
 </html>

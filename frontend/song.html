@@ -18,7 +18,7 @@
     <div class="wrap">
       <a class="brand" href="/" aria-label="Kenshi Chord, ke beranda"><img src="/assets/favicon.svg" alt="" width="30" height="30" /><span>Kenshi Chord</span></a>
       <nav aria-label="Utama">
-        <a href="/">Cari chord</a>
+        <button type="button" class="cta" data-find>Cari chord</button>
         <a href="/library.html">Koleksi</a>
         <button type="button" id="theme-btn">Mode gelap</button>
       </nav>
@@ -27,13 +27,16 @@
 
   <main class="wrap song-page" id="page">
     <div class="song-head">
-      <h1 id="title">Memuat lagu</h1>
-      <p class="muted" id="artist"></p>
-      <div class="meta" id="meta"></div>
+      <div class="crest" id="crest" aria-hidden="true"></div>
+      <div>
+        <h1 id="title">Memuat lagu</h1>
+        <p class="muted" id="artist"></p>
+        <div class="meta" id="meta"></div>
+      </div>
     </div>
     <div class="notice" id="notice" hidden>
       <p id="notice-text"></p>
-      <label class="btn" style="position:relative">Pilih file lagu<input class="sr" type="file" id="attach" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac,.aac" /></label>
+      <button class="btn" type="button" data-find>Pilih file</button>
     </div>
     <div class="layout" id="layout" hidden style="margin-top:1rem">
       <article class="sheet" id="sheet" aria-label="Lembar chord"></article>
@@ -49,7 +52,7 @@
   <footer class="foot">
     <div class="wrap">
       <div class="seam"></div>
-      <p>Kenshi Chord memakai model terbuka BTC-ISMIR19 dan Beat This!. Lirik diambil langsung dari LRCLIB. Chord dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
+      <p>Kenshi Chord memakai model terbuka BTC-ISMIR19, Beat This!, Basic Pitch, dan Whisper. Lirik dicari di LRCLIB. Chord dan melodi dibuat otomatis, jadi tetap percaya telingamu kalau ada yang terdengar beda.</p>
     </div>
   </footer>
 
@@ -58,7 +61,7 @@
       <button class="play" id="play" type="button" aria-label="Mainkan"></button>
       <div class="seek">
         <span id="t-now">0:00</span>
-        <div class="track" id="seek-track"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" /></div>
+        <div class="blade" id="seek-track"><input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" /></div>
         <span id="t-end">0:00</span>
       </div>
       <div class="dock-tools">
@@ -71,6 +74,16 @@
       </div>
     </div>
   </div>
+
+  <section class="tap" id="tap" aria-label="Ketuk waktu lirik" hidden>
+    <div class="wrap">
+      <p class="tap-info"><span id="tap-count"></span><span class="only-mouse">Bisa juga pakai spasi</span></p>
+      <p class="tap-now" id="tap-now" aria-live="polite"></p>
+      <p class="tap-next" id="tap-next"></p>
+      <button class="btn btn-main tap-hit" type="button" id="tap-hit">Mulai</button>
+      <div class="row"><button class="btn" type="button" id="tap-back">Ulangi baris terakhir</button><button class="btn" type="button" id="tap-save">Simpan</button><button class="btn" type="button" id="tap-stop">Batal</button></div>
+    </div>
+  </section>
 
   <dialog id="settings" aria-labelledby="settings-h">
     <div class="dlg">
@@ -99,6 +112,15 @@
       </form>
       <p class="muted" id="lyric-status" role="status"></p>
       <div class="pick" id="lyric-list"></div>
+      <details id="l-own">
+        <summary>Tulis atau tempel lirik sendiri</summary>
+        <form id="own-form" class="opts" novalidate>
+          <label class="field"><span class="sr">Teks lirik</span><textarea id="l-text" rows="8" placeholder="Satu baris lirik per baris"></textarea></label>
+          <p class="muted small" id="l-where"></p>
+          <div class="row"><button class="btn">Simpan lirik</button></div>
+        </form>
+      </details>
+      <button class="btn" type="button" id="l-tap" hidden>Ketuk waktu tiap baris</button>
     </div>
   </dialog>
 
@@ -108,6 +130,11 @@
   <script src="/js/api.js"></script>
   <script src="/js/list.js"></script>
   <script src="/js/player.js"></script>
+  <script src="/js/engine/dsp.js"></script>
+  <script src="/js/engine/analyze.js"></script>
+  <script src="/js/align.js"></script>
+  <script src="/js/detect.js"></script>
   <script src="/js/song.js"></script>
+  <script src="/js/find.js"></script>
 </body>
 </html>

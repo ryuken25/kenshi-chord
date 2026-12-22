@@ -19,6 +19,9 @@
   --now: #fdecea;
   --field: #ffffff;
   --focus: #2f55d4;
+  --steel: #93a4d1;
+  --steel-2: #5f72a9;
+  --brass: #dca94a;
   --font: "M PLUS 1", system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --r: 6px;
   --size: 1;
@@ -35,6 +38,8 @@
   --now: #1f2a5a;
   --field: #0c1330;
   --focus: #9db4ff;
+  --steel: #f1f4fd;
+  --steel-2: #a6b5de;
   color-scheme: dark;
 }
 
@@ -45,7 +50,7 @@ main { flex: 1; }
 h1, h2, h3, p, ul, figure { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -62,9 +67,14 @@ button { cursor: pointer; }
 .btn-main { background: var(--shu); border-color: var(--shu); color: #fff; }
 .btn-main:hover { background: #b9201b; border-color: #b9201b; }
 .btn-small { min-height: 36px; padding: .25rem .75rem; font-size: .9rem; }
+.btn-big { min-height: 54px; padding-inline: 1.6rem; font-size: 1.08rem; }
+.btn-ghost { background: none; color: #fff; border-color: #6b7cb8; }
+.btn-ghost:hover { border-color: #fff; }
 .link { background: none; border: 0; padding: .25rem 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .field { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
-.field input, .search input, .sort { width: 100%; min-height: 46px; padding: .5rem .8rem; border: 1.5px solid var(--line); border-radius: var(--r); background: var(--field); color: var(--ink); font-size: 1rem; font-weight: 400; }
+.field input, .field textarea, .search input, .sort { width: 100%; min-height: 46px; padding: .5rem .8rem; border: 1.5px solid var(--line); border-radius: var(--r); background: var(--field); color: var(--ink); font-size: 1rem; font-weight: 400; }
+.field textarea { resize: vertical; min-height: 7rem; line-height: 1.5; }
+.small { font-size: .9rem; }
 .field small { font-weight: 400; color: var(--ink-2); }
 .error { color: var(--chord); font-weight: 600; }
 
@@ -76,27 +86,37 @@ button { cursor: pointer; }
 .top nav { display: flex; gap: .3rem; align-items: center; }
 .top nav a, .top nav button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .7rem; background: none; border: 0; color: #dfe5f8; text-decoration: none; font-weight: 500; }
 .top nav a:hover, .top nav button:hover, .top nav [aria-current] { color: #fff; }
+.top nav .cta { background: var(--shu); color: #fff; min-height: 40px; padding-inline: 1rem; border-radius: var(--r); font-weight: 600; margin-right: .4rem; }
+.top nav .cta:hover { background: #b9201b; }
 .top nav [aria-current] { box-shadow: inset 0 -3px var(--shu); }
 .foot { margin-top: 4rem; padding: 1.6rem 0 2rem; color: var(--ink-2); font-size: .9rem; }
 .foot .seam { color: var(--stitch); margin-bottom: 1.2rem; }
 .foot p { max-width: 68ch; }
 
 /* ---------- Beranda ---------- */
-.hero { background: var(--ai); color: #fff; padding: clamp(1.8rem, 5vw, 4rem) 0 clamp(2.4rem, 6vw, 4.5rem); }
-.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
-.hero h1 { font-size: clamp(2.1rem, 5.4vw, 3.7rem); line-height: 1.08; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
-.hero-text p { margin-top: 1.1rem; font-size: 1.1rem; color: #d5dcf3; max-width: 44ch; }
-.panel { background: var(--sheet); color: var(--ink); border-radius: 10px; padding: clamp(1rem, 2.5vw, 1.5rem); display: grid; gap: 1rem; min-width: 0; }
-.drop { position: relative; display: grid; justify-items: center; align-content: center; gap: .35rem; min-height: 190px; padding: 1.2rem; text-align: center; border: 2.5px dashed var(--stitch); border-radius: 8px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.hero { background: var(--ai); color: #fff; overflow: hidden; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3rem); align-items: center; }
+.hero h1 { font-size: clamp(2.2rem, 5.2vw, 3.9rem); line-height: 1.08; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+.hero-text { padding-block: clamp(2rem, 5vw, 4rem); }
+.hero-text p { margin-top: 1.1rem; font-size: 1.1rem; color: #d5dcf3; max-width: 42ch; text-wrap: pretty; }
+.hero-text .row { margin-top: 1.7rem; }
+.hero-art { position: relative; align-self: end; padding-top: 2rem; }
+.hero-art img { display: block; width: 100%; height: auto; }
+/* Panji sempit yang dipasang di belakang prajurit */
+.nobori { position: absolute; top: 0; left: -1.2rem; padding: 1.4rem .55rem 1.6rem; background: #fff; color: var(--ai); font-size: clamp(1.8rem, 3.4vw, 2.7rem); font-weight: 800; line-height: 1.15; writing-mode: vertical-rl; border-bottom: 10px solid var(--shu); }
+.drop { position: relative; display: grid; justify-items: center; align-content: center; gap: .35rem; min-height: 150px; padding: 1.2rem; text-align: center; border: 2.5px dashed var(--stitch); border-radius: 8px; cursor: pointer; transition: border-color .15s, background-color .15s; }
 .drop:hover, .drop.over { border-color: var(--shu); background: var(--now); }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .drop strong { font-size: 1.2rem; font-weight: 700; }
 .or { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
-.run-title { font-weight: 700; font-size: 1.1rem; overflow-wrap: anywhere; }
-.track { position: relative; height: 10px; color: var(--stitch); }
-.track::before, .track::after { content: ""; position: absolute; inset: 3px 0; background: repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 21px); }
-.track::after { color: var(--shu); clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); transition: clip-path .25s linear; }
+
+/* Katana yang tercabut mengikuti --p dari 0 sampai 1. Gagangnya jadi penanda posisi. */
+.blade { position: relative; height: 20px; color: var(--stitch); }
+.blade::before { content: ""; position: absolute; inset: 9px 0; background: repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 21px); }
+.blade::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(46px + (100% - 46px) * var(--p, 0)); transition: width .25s linear;
+  background: url("/assets/tsuka.svg") right center / 46px 20px no-repeat, linear-gradient(var(--steel) 0 58%, var(--steel-2) 58%) 0 7px / calc(100% - 44px) 7px no-repeat;
+  clip-path: polygon(0 14px, min(16px, 100% - 46px) 0, 100% 0, 100% 100%, 0 100%); }
 .row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
 .section { padding-top: clamp(2.2rem, 5vw, 3.6rem); }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 1rem; }
@@ -108,7 +128,16 @@ button { cursor: pointer; }
 /* ---------- Daftar lagu ---------- */
 .songs { background: var(--sheet); border-radius: 10px; overflow: hidden; }
 .songs li + li { border-top: 1.5px dashed var(--line); }
-.song-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: .3rem 1.5rem; align-items: center; padding: .85rem 1.2rem; text-decoration: none; }
+.song-row { display: grid; grid-template-columns: auto minmax(0, 1.3fr) minmax(0, 1fr) 13rem; gap: .3rem 1.1rem; align-items: center; padding: .85rem 1.2rem; text-decoration: none; }
+.crest, .song-row .crest { display: block; color: var(--ai); }
+[data-theme="dark"] .crest, [data-theme="dark"] .song-row .crest { color: #b9c5ee; }
+.kamon { display: block; width: 44px; height: 44px; fill: currentColor; }
+.kamon .ring { fill: none; stroke: currentColor; stroke-width: 5; }
+.kamon .thin { stroke-width: 2.4; }
+.kamon .cut { fill: var(--sheet); }
+.kamon .vein { fill: none; stroke: var(--sheet); stroke-width: 2.4; stroke-linecap: round; }
+.song-head .kamon { width: clamp(64px, 11vw, 96px); height: auto; --sheet: var(--bg); }
+.song-row:hover .crest { color: var(--shu); }
 .song-row:hover { background: var(--now); }
 .song-row b { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .song-row span { color: var(--ink-2); font-size: .92rem; }
@@ -120,7 +149,8 @@ button { cursor: pointer; }
 
 /* ---------- Halaman lagu ---------- */
 .song-page { padding-bottom: 150px; }
-.song-head { padding: 1.6rem 0 1.2rem; display: grid; gap: .6rem; }
+.song-head { padding: 1.6rem 0 1.2rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.2rem; align-items: center; }
+.song-head > div:last-child { display: grid; gap: .45rem; }
 .song-head h1 { font-size: clamp(1.6rem, 4.4vw, 2.5rem); font-weight: 800; line-height: 1.15; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; color: var(--ink-2); }
 .meta b { color: var(--ink); font-weight: 700; }
@@ -179,14 +209,39 @@ button { cursor: pointer; }
 .play:hover { background: #ef4a43; }
 .play svg { width: 24px; height: 24px; fill: currentColor; }
 .seek { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; font-size: .9rem; font-variant-numeric: tabular-nums; }
-.seek .track { color: #4a5b98; height: 24px; }
-.seek .track::before, .seek .track::after { inset: 10px 0; }
-.seek .track::after { transition: none; color: #ff5b52; }
-.seek input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
-.seek .track:focus-within { outline: 3px solid #9db4ff; outline-offset: 2px; border-radius: 4px; }
+.seek .blade { color: #4a5b98; height: 20px; --steel: #f1f4fd; --steel-2: #a6b5de; }
+.seek .blade::after { transition: none; }
+.seek input { position: absolute; inset: -12px 28px -12px 0; width: calc(100% - 28px); height: 44px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.seek .blade:focus-within { outline: 3px solid #9db4ff; outline-offset: 4px; border-radius: 4px; }
 .dock .btn, .dock .step, .dock .seg { background: transparent; border-color: #4a5b98; color: #fff; }
 .dock .step span { font-size: .8rem; padding-left: .7rem; color: #c4cdec; }
 .dock-tools { display: flex; gap: .6rem; align-items: center; }
+
+/* ---------- Ketuk waktu lirik ---------- */
+.tap { position: fixed; inset: auto 0 0; z-index: 21; background: var(--ai-deep); color: #fff; padding: 1rem 0 calc(1rem + env(safe-area-inset-bottom)); }
+.tap .wrap { display: grid; gap: .6rem; }
+.tap-info { display: flex; justify-content: space-between; gap: 1rem; color: #c4cdec; font-size: .9rem; }
+.tap-now { font-size: clamp(1.3rem, 4vw, 1.9rem); font-weight: 700; line-height: 1.25; min-height: 1.25em; overflow-wrap: anywhere; }
+.tap-next { color: #a5b0d3; min-height: 1.55em; }
+.tap-hit { min-height: 84px; font-size: 1.3rem; touch-action: manipulation; }
+.tap .btn:not(.btn-main) { background: none; border-color: #4a5b98; color: #fff; }
+.tapping .song-page { padding-bottom: 330px; }
+.tapping .dock { display: none; }
+@media (hover: none) { .only-mouse { display: none; } }
+
+/* ---------- Pop up cari chord ---------- */
+.stack { display: grid; gap: 1rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.lyr { min-width: 0; margin: 0; padding: .3rem 1rem 1rem; border: 1.5px solid var(--line); border-radius: 8px; display: grid; gap: .8rem; justify-items: stretch; }
+.lyr legend { padding: 0 .4rem; font-weight: 700; }
+.lyr .link { justify-self: start; }
+.lyr .sort { width: auto; }
+.big-time { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.level { height: 14px; border-radius: 3px; background: linear-gradient(var(--shu) 0 0) 0 / calc(var(--v, 0) * 100%) 100% no-repeat var(--line); transition: background-size .1s linear; }
+details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .5rem; list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+details summary::before { content: ""; width: .5em; height: .5em; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(-45deg); transition: transform .15s; }
+details[open] summary::before { transform: rotate(45deg); }
 
 dialog { border: 0; padding: 0; color: var(--ink); background: var(--sheet); border-radius: 12px; width: min(560px, 100vw - 2rem); max-height: min(82dvh, 760px); overscroll-behavior: contain; }
 dialog::backdrop { background: #0a1130b3; }
@@ -207,7 +262,10 @@ dialog::backdrop { background: #0a1130b3; }
 
 @media (min-width: 861px) { .shapes { max-height: calc(100vh - 230px); overflow-y: auto; scrollbar-width: thin; } }
 @media (max-width: 860px) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hero-text { padding-bottom: 0; }
+  .hero-art { justify-self: center; width: min(420px, 88%); max-height: 420px; overflow: hidden; margin-top: 1.6rem; padding-top: 0; }
+  .nobori { left: 0; padding-top: 1rem; border-top: 4px solid var(--brass); }
   .facts { grid-template-columns: 1fr; gap: 1.1rem; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .side { position: static; order: -1; gap: .7rem; }
@@ -221,10 +279,12 @@ dialog::backdrop { background: #0a1130b3; }
   .shapes { margin-inline: -1rem; padding-inline: 1rem; }
   .top nav a, .top nav button { padding: 0 .5rem; font-size: .95rem; }
   .brand span { display: none; }
-  .song-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .song-row .peek { grid-row: 2; }
-  .song-row .facts-line { grid-row: 2; }
-  .song-row > div:first-child { grid-column: 1 / -1; }
+  .song-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .song-row .crest { grid-row: 1 / 3; }
+  .song-row > div { grid-column: 2 / -1; }
+  .song-row .peek { grid-area: 2 / 2; }
+  .song-row .facts-line { grid-area: 2 / 3; }
+  .top nav .cta { padding-inline: .8rem; margin-right: .1rem; }
   .or { grid-template-columns: 1fr; }
   .tools { grid-template-columns: 1fr; }
   .sheet { font-size: calc(1.04rem * var(--size)); padding: .9rem; }
@@ -238,7 +298,7 @@ dialog::backdrop { background: #0a1130b3; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media print {
-  .top, .dock, .side, .foot, .notice, .toast { display: none !important; }
+  .top, .dock, .tap, .side, .foot, .notice, .toast { display: none !important; }
   body, .sheet { background: #fff; color: #000; padding: 0; }
   .block { break-inside: avoid; }
 }

@@ -5,7 +5,7 @@
 
 (function () {
   "use strict";
-  const { api, ui, chord, diagram, sheet, player } = window.KC;
+  const { api, ui, chord, diagram, sheet, player, align } = window.KC;
   const { h, clock } = ui;
   const $ = (id) => document.getElementById(id);
   const id = new URLSearchParams(location.search).get("id") || "";
@@ -16,22 +16,21 @@
   };
 
   // Pilihan yang berlaku untuk semua lagu
-  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true }, api.store.get("prefs", {}));
+  const prefs = Object.assign({ instrument: "guitar", simple: false, size: 1, scroll: true, romaji: "both", chords: true, melodySound: true, chordSound: true, beatSound: false }, api.store.get("prefs", {}));
   // Pilihan per lagu
-  const mine = Object.assign({ shift: 0, capo: 0, lyricId: null, noLyrics: false, lyricOffset: 0, ytOffset: 0 }, api.store.get("song." + id, {}));
+  const mine = Object.assign({ shift: 0, capo: 0, lyricId: null, noLyrics: false, lyricOffset: 0, ytOffset: 0, video: false, lines: null }, api.store.get("song." + id, {}));
   const savePrefs = () => api.store.set("prefs", prefs);
   const saveMine = () => api.store.set("song." + id, mine);
 
   let song = null;
   let lines = null;       // [{ t, text, words? }]
   let japanese = false;
+  const onoff = [[true, "Nyala"], [false, "Mati"]];
   let model = null;       // hasil sheet.build
   let marks = null;       // elemen dan waktu untuk penanda jalan
   let source = null;
   let sourceKind = "";
   let rate = 1;
-  let metro = null;
-  let metroOn = false;
   let userScrolled = -Infinity;
 
   /* ================= MUAT ================= */
@@ -44,16 +43,19 @@
       return;
     }
     head();
-    metro = new player.Metronome(song.analysis.beats, song.analysis.downbeats);
     $("layout").hidden = false;
     $("dock").hidden = false;
     $("t-end").textContent = clock(song.analysis.duration);
     $("seek").max = song.analysis.duration;
-    if (song.lyrics) setLines(song.lyrics.map((l) => ({ ...l, text: l.words.map((w) => w.w).join(" ") })));
+    $("crest").innerHTML = ui.kamon(song.id);
+    const own = song.own_lyrics || mine.lines;
+    if (own || song.lyrics) setLines(withText(own || song.lyrics));
     draw();
     settings();
-    await Promise.all([chooseSource(), song.lyrics ? null : autoLyrics()]);
+    await Promise.all([chooseSource(), own || song.lyrics ? null : autoLyrics()]);
   }
+
+  const withText = (list) => list.map((l) => ({ ...l, words: l.words.map((w) => ({ r: "", ...w })), text: l.words.map((w) => w.w).join(" "), own: true }));
 
   function head() {
     const a = song.analysis;
@@ -73,6 +75,7 @@
   function notice(text) { $("notice-text").textContent = text; $("notice").hidden = !text; }
 
   async function useSource(kind, make) {
+    const at = source ? source.time() : 0;
     if (source) source.close();
     source = null;
     const next = make();
@@ -80,64 +83,64 @@
     source = next;
     sourceKind = kind;
     source.rate(rate);
+    if (at) source.seek(at);
     onState();
   }
 
-  async function chooseSource() {
-    const file = await api.audio.get(id);
-    try {
-      if (file) { notice(""); return await useSource("file", () => new player.AudioSource(URL.createObjectURL(file), onState)); }
-      if (song.audio_url) { notice(""); return await useSource("file", () => new player.AudioSource(song.audio_url, onState)); }
-      if (song.youtube_id) {
-        $("yt-box").hidden = false;
-        notice("");
-        await useSource("youtube", () => new player.YouTubeSource($("yt-box"), song.youtube_id, mine.ytOffset, onState, noVideo));
-        settings();
-        return;
-      }
-      notice("File lagunya belum ada di perangkat ini. Chord tetap bisa jalan tanpa suara, atau pilih filenya.");
-    } catch (e) {
-      return noVideo(e);
-    }
-    await silent();
+  function synthSong() {
+    const { chords } = sheet.expand(song.analysis);
+    return {
+      duration: song.analysis.duration, beats: song.analysis.beats, downbeats: song.analysis.downbeats, melody: song.melody,
+      chords: chords.filter((c) => c.name !== "N").map((c) => ({ start: c.start, end: c.end, notes: chord.voicing(prefs.simple ? chord.display(c.name, { simple: true }) : c.name) }))
+    };
   }
 
-  const silent = () => useSource("silent", () => new player.SilentSource(song.analysis.duration, onState));
+  /** Samakan synth dengan pilihan di layar. */
+  function tune(rebuild) {
+    if (sourceKind !== "synth") return;
+    source.change(() => {
+      source.shift = mine.shift;
+      source.parts = { melody: prefs.melodySound, chords: prefs.chordSound, beats: prefs.beatSound };
+      if (rebuild) source.setSong(synthSong());
+    });
+  }
 
-  /** Video bisa ditolak saat dimuat, atau baru saat mulai diputar. */
-  async function noVideo(e) {
-    if (sourceKind === "silent") return;
-    $("yt-box").hidden = true;
-    notice(e.message + " Chord tetap bisa jalan tanpa suara, atau pilih file lagunya.");
-    await silent();
+  const synth = async () => { await useSource("synth", () => new player.SynthSource(synthSong(), onState)); tune(); };
+
+  async function chooseSource() {
+    $("yt-box").hidden = !(mine.video && song.youtube_id);
+    notice(song.melody ? "" : "Lagu ini disimpan sebelum ada fitur melodi. Pilih lagi file yang sama lewat Cari chord supaya melodinya ikut.");
+    if (mine.video && song.youtube_id) {
+      try {
+        await useSource("youtube", () => new player.YouTubeSource($("yt-box"), song.youtube_id, mine.ytOffset, onState, noVideo));
+        settings();
+      } catch (e) { noVideo(e); }
+      return;
+    }
+    await synth();
     settings();
   }
 
-  $("attach").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      await useSource("file", () => new player.AudioSource(URL.createObjectURL(file), onState));
-      await api.audio.put(id, file);
-      $("yt-box").hidden = true;
-      const far = Math.abs(source.duration - song.analysis.duration) > 3;
-      notice(far ? "Panjang file ini beda dengan yang dianalisis, jadi chordnya bisa meleset." : "");
-    } catch (err) {
-      await silent();
-      notice(err.message);
-    }
-  });
+  /** Video bisa ditolak saat dimuat, atau baru saat mulai diputar. */
+  async function noVideo(e) {
+    if (sourceKind === "synth" && source) return;
+    $("yt-box").hidden = true;
+    mine.video = false;
+    toast(e.message + " Dimainkan dengan synth saja.");
+    await synth();
+    settings();
+  }
 
   /* ================= LIRIK ================= */
   async function setLines(list) {
     lines = list;
     japanese = !!list && list.some((l) => /[\u3040-\u30ff]/.test(l.text));
-    if (japanese && list.some((l) => !l.words)) {
+    if (japanese && list.some((l) => !l.words || l.words.every((w) => !w.r))) {
+      for (const l of list) if (l.own && l.words.every((w) => w.t === undefined)) l.own = false;
       const source_ = list;
       api.romaji(list.map((l) => l.text.slice(0, 300))).then((words) => {
         if (lines !== source_) return;
-        source_.forEach((l, i) => { if (words[i].length) l.words = words[i]; });
+        source_.forEach((l, i) => { if (words[i].length && !l.own) l.words = words[i]; });
         draw();
         settings();
       }).catch(() => { /* tanpa romaji pun lembarnya tetap jalan */ });
@@ -160,7 +163,7 @@
       if (chosen) { const r = await api.getLyrics(chosen); if (r && await applyLyrics(r)) { mine.lyricId = chosen; return; } }
       if (!song.title) return;
       const list = await api.searchLyrics({ title: song.title, artist: song.artist, duration: song.analysis.duration });
-      const best = list[0];
+      const best = list.find((r) => r.synced);
       // Hanya dipasang otomatis kalau panjang lagunya cocok
       if (best && song.artist && Math.abs(best.duration - song.analysis.duration) <= 4) {
         await applyLyrics(best);
@@ -175,6 +178,10 @@
     $("lyric-list").replaceChildren();
     $("lyric-status").textContent = "";
     $("lyrics").showModal();
+    $("l-text").value = lines ? lines.map((l) => l.text).filter(Boolean).join("\n") : "";
+    $("l-own").open = false;
+    $("l-tap").hidden = !lines;
+    $("l-where").textContent = api.canEdit(id) ? "Tersimpan di database, tapi cuma kamu yang bisa melihatnya." : "Tersimpan di perangkat ini saja, karena lagu ini disimpan orang lain.";
     if (!song.lyrics) findLyrics();
     else $("lyric-status").textContent = "Lirik lagu ini sudah terpasang dari sumber domain publik.";
   });
@@ -186,13 +193,14 @@
     $("lyric-status").textContent = "Mencari di LRCLIB";
     $("lyric-list").replaceChildren();
     try {
-      const list = await api.searchLyrics({ title, artist: $("l-artist").value.trim(), duration: song.analysis.duration });
+      const list = (await api.searchLyrics({ title, artist: $("l-artist").value.trim(), duration: song.analysis.duration })).filter((r) => r.synced);
       $("lyric-status").textContent = list.length ? "Pilih yang panjangnya paling dekat dengan " + clock(song.analysis.duration) + "." : "Tidak ada lirik bertanda waktu untuk judul ini. Coba tulis judul atau penyanyinya dengan ejaan lain.";
       const items = list.slice(0, 12).map((r) => pick(r.title, `${r.artist}, ${clock(r.duration)}${r.album ? ", " + r.album : ""}`, mine.lyricId === r.id && !!lines, async () => {
         await applyLyrics(r);
-        Object.assign(mine, { lyricId: r.id, noLyrics: false, lyricOffset: 0 });
+        Object.assign(mine, { lyricId: r.id, noLyrics: false, lyricOffset: 0, lines: null });
         saveMine();
-        if (api.canEdit(id)) api.updateSong(id, { lrclib_id: r.id }).catch(() => {});
+        song.own_lyrics = null;
+        if (api.canEdit(id)) api.updateSong(id, { lrclib_id: r.id, own_lyrics: null }).catch(() => {});
         $("lyrics").close();
       }));
       if (lines) items.push(pick("Tanpa lirik", "Tampilkan chord per bar saja", false, () => {
@@ -208,6 +216,79 @@
     b.addEventListener("click", fn);
     return b;
   }
+
+  /* ---------- Lirik sendiri ---------- */
+  async function saveOwn(list) {
+    const plain = list.map((l) => ({ t: l.t, ...(l.end ? { end: l.end } : {}), words: l.words.map((w) => ({ w: w.w, ...(w.r ? { r: w.r } : {}), ...(w.t !== undefined ? { t: w.t } : {}) })) }));
+    Object.assign(mine, { noLyrics: false, lyricOffset: 0, lines: api.canEdit(id) ? null : plain });
+    saveMine();
+    setLines(withText(plain));
+    draw(); settings();
+    if (api.canEdit(id)) { await api.updateSong(id, { own_lyrics: plain }); song.own_lyrics = plain; }
+  }
+  $("own-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = align.textLines($("l-text").value);
+    if (!text.length) { $("lyric-status").textContent = "Tempel liriknya dulu."; return; }
+    // Baris yang teksnya tidak berubah tetap memakai waktunya yang lama
+    const guess = align.toMelody(text, song.melody, song.analysis.duration);
+    const slide = (t) => (t === undefined ? t : Math.max(0, +(t + mine.lyricOffset).toFixed(2)));
+    const old = (lines || []).filter((l) => l.text).map((l) => ({ ...l, t: slide(l.t), end: slide(l.end), words: l.words && l.words.map((w) => ({ ...w, t: slide(w.t) })) }));
+    const list = old.length === text.length
+      ? text.map((t, i) => (old[i].text === t && old[i].words ? { t: old[i].t, end: old[i].end, words: old[i].words } : { ...guess[i], t: old[i].t }))
+      : guess;
+    try { await saveOwn(list); $("lyrics").close(); toast("Lirik tersimpan"); if (old.length !== text.length) startTap(); } catch (err) { $("lyric-status").textContent = err.message; }
+  });
+
+  /* ---------- Ketuk waktu tiap baris ---------- */
+  let tap = null;
+  function startTap() {
+    const list = lines.filter((l) => l.text).map((l) => ({ t: l.t, words: l.words ? l.words.map((w) => ({ w: w.w, r: w.r })) : sheet.splitWords(l.text), text: l.text }));
+    tap = { list, i: 0, times: [] };
+    if (source.playing) source.pause();
+    seek(0);
+    $("tap").hidden = false;
+    document.body.classList.add("tapping");
+    showTap();
+    $("tap-hit").focus();
+  }
+  function showTap() {
+    const { list, i } = tap;
+    $("tap-now").textContent = i < list.length ? list[i].text : "Semua baris sudah diketuk";
+    $("tap-next").textContent = i + 1 < list.length ? list[i + 1].text : "";
+    $("tap-hit").textContent = !source.playing && !i ? "Mulai" : "Ketuk";
+    $("tap-hit").disabled = i >= list.length;
+    $("tap-save").disabled = !tap.times.length;
+    $("tap-back").disabled = !i;
+    $("tap-count").textContent = `${i} dari ${list.length} baris`;
+  }
+  function hit() {
+    if (!tap || tap.i >= tap.list.length) return;
+    if (!source.playing) { toggle().then(() => tap && showTap()); return; }
+    const last = tap.times.length ? tap.times[tap.times.length - 1] : 0;
+    // Jari selalu sedikit terlambat dari telinga
+    tap.times.push(Math.max(last + 0.05, +(source.time() - 0.12 * rate).toFixed(2), 0));
+    tap.i++;
+    showTap();
+  }
+  function endTap() { tap = null; $("tap").hidden = true; document.body.classList.remove("tapping"); if (source.playing) source.pause(); }
+  $("tap-hit").addEventListener("click", hit);
+  $("tap-back").addEventListener("click", () => {
+    const t = tap.times.pop();
+    tap.i--;
+    seek(Math.max(0, t - 3));
+    showTap();
+  });
+  $("tap-stop").addEventListener("click", endTap);
+  $("tap-save").addEventListener("click", async () => {
+    const { list, times } = tap;
+    const shift = times[times.length - 1] - list[times.length - 1].t;
+    const out = list.map((l, i) => ({ t: i < times.length ? times[i] : Math.max(times[times.length - 1] + 0.1 * (i - times.length + 1), Math.min(song.analysis.duration - 0.1, l.t + shift)), words: l.words }));
+    for (let i = 1; i < out.length; i++) out[i].t = Math.max(out[i].t, out[i - 1].t);
+    endTap();
+    try { await saveOwn(out); toast("Waktu lirik tersimpan"); } catch (e) { toast(e.message); }
+  });
+  $("l-tap").addEventListener("click", () => { $("lyrics").close(); startTap(); });
 
   /* ================= LEMBAR ================= */
   function shown(name) {
@@ -356,7 +437,7 @@
     const t = source ? source.time() : 0;
     const total = song.analysis.duration;
     $("t-now").textContent = clock(t);
-    $("seek-track").style.setProperty("--p", (100 * Math.min(1, t / total)).toFixed(2) + "%");
+    $("seek-track").style.setProperty("--p", Math.min(1, t / total).toFixed(4));
     if (document.activeElement !== $("seek") || (source && source.playing)) $("seek").value = t;
     $("seek").setAttribute("aria-valuetext", clock(t));
     const started = t > 0 || (source && source.playing);
@@ -385,7 +466,6 @@
     frame = 0;
     if (!source || !source.playing) return;
     update();
-    if (metroOn) metro.tick(source.time(), rate);
     frame = requestAnimationFrame(loop);
   }
 
@@ -395,7 +475,6 @@
     const on = source.playing;
     $("play").innerHTML = on ? ICON.pause : ICON.play;
     $("play").setAttribute("aria-label", on ? "Jeda" : "Mainkan");
-    metro.reset();
     update();
     if (on && !frame) frame = requestAnimationFrame(loop);
     // Layar jangan mati saat tangan sedang di senar
@@ -412,7 +491,6 @@
   function seek(t) {
     if (!source) return;
     source.seek(Math.max(0, Math.min(song.analysis.duration - 0.05, t)));
-    metro.reset();
     userScrolled = -Infinity;
     update();
   }
@@ -421,7 +499,8 @@
   $("play").addEventListener("click", toggle);
   $("seek").addEventListener("input", (e) => seek(+e.target.value));
   document.addEventListener("keydown", (e) => {
-    if (!song || e.target.closest("input:not([type=range]), select, dialog, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tap && (e.key === " " || e.key === "Enter") && !e.repeat && (e.target.id === "tap-hit" || !e.target.closest("button"))) { e.preventDefault(); hit(); return; }
+    if (!song || tap || e.target.closest("input:not([type=range]), select, dialog, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); toggle(); }
     else if (e.target.id !== "seek" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); seek(source.time() + (e.key === "ArrowLeft" ? -5 : 5)); }
   });
@@ -433,6 +512,7 @@
   }
   function redrawAll() {
     saveMine();
+    tune();
     $("tr-val").textContent = mine.shift > 0 ? "+" + mine.shift : mine.shift;
     head(); draw(); settings();
   }
@@ -455,8 +535,6 @@
     return opt(label, small, seg);
   }
   const opt = (label, small, control) => h("div", { class: "opt" }, h("div", null, label, small ? h("small", null, small) : null), control);
-  const onoff = [[true, "Nyala"], [false, "Mati"]];
-
   function settings() {
     $("tr-val").textContent = mine.shift > 0 ? "+" + mine.shift : mine.shift;
     const weighted = model.chords.map((c) => [c.name, c.end - c.start]);
@@ -465,16 +543,21 @@
     // Fokus dikembalikan ke tombol yang sama setelah digambar ulang
     const buttons = [...$("opts").querySelectorAll("button")];
     const at = buttons.indexOf(document.activeElement);
+    const sound = (key) => (v) => { prefs[key] = v; savePrefs(); tune(); settings(); };
+    const isSynth = sourceKind === "synth";
     $("opts").replaceChildren(...[
-      choice("Kecepatan lagu", [[0.5, "0,5"], [0.75, "0,75"], [1, "1"], [1.25, "1,25"]], rate, (v) => { rate = v; if (source) source.rate(v); metro.reset(); head(); settings(); }),
+      song.youtube_id ? choice("Suara dari", [[false, "Synth"], [true, "Video"]], mine.video, (v) => { mine.video = v; saveMine(); chooseSource(); }) : null,
+      isSynth && song.melody ? choice("Suara melodi", onoff, prefs.melodySound, sound("melodySound"), "Suling") : null,
+      isSynth ? choice("Suara chord", onoff, prefs.chordSound, sound("chordSound"), "Koto") : null,
+      isSynth ? choice("Suara ketukan", onoff, prefs.beatSound, sound("beatSound"), "Taiko") : null,
+      choice("Kecepatan lagu", [[0.5, "0,5"], [0.75, "0,75"], [1, "1"], [1.25, "1,25"]], rate, (v) => { rate = v; if (source) source.rate(v); head(); settings(); }),
       step("Capo", mine.capo ? "Fret " + mine.capo : "Tidak", (d) => { mine.capo = Math.max(0, Math.min(9, mine.capo + d)); redrawAll(); },
         best ? `Paling gampang dengan capo di fret ${best}` : "Tanpa capo sudah paling gampang"),
-      choice("Chord sederhana", onoff, prefs.simple, (v) => { prefs.simple = v; savePrefs(); draw(); settings(); }, "G7 jadi G, Am7 jadi Am"),
+      choice("Chord sederhana", onoff, prefs.simple, (v) => { prefs.simple = v; savePrefs(); tune(true); draw(); settings(); }, "G7 jadi G, Am7 jadi Am"),
       choice("Tampilkan chord", onoff, prefs.chords, (v) => { prefs.chords = v; savePrefs(); draw(); settings(); }),
       japanese ? choice("Huruf Jepang", [["off", "Kanji"], ["both", "Keduanya"], ["only", "Romaji"]], prefs.romaji, (v) => { prefs.romaji = v; savePrefs(); draw(); settings(); }) : null,
       step("Ukuran tulisan", Math.round(prefs.size * 100) + "%", (d) => { prefs.size = Math.max(0.8, Math.min(1.8, +(prefs.size + d * 0.1).toFixed(1))); savePrefs(); draw(); settings(); }),
       choice("Gulir otomatis", onoff, prefs.scroll, (v) => { prefs.scroll = v; savePrefs(); settings(); }),
-      choice("Bunyi ketukan", onoff, metroOn, (v) => { metroOn = v; if (v) metro.enable(); settings(); }),
       lines && !song.lyrics ? step("Geser lirik", secs(mine.lyricOffset), (d) => { mine.lyricOffset = +(mine.lyricOffset + d * 0.2).toFixed(1); saveMine(); draw(); settings(); }, "Kalau lirik lebih cepat dari lagunya, tekan tambah") : null,
       sourceKind === "youtube" ? step("Geser video", secs(mine.ytOffset), (d) => { mine.ytOffset = +(mine.ytOffset + d * 0.2).toFixed(1); source.offset = mine.ytOffset; saveMine(); settings(); update(); }, "Kalau video punya pembuka tambahan, tekan tambah") : null
     ].filter(Boolean));
@@ -488,7 +571,7 @@
     $("e-yt").value = song.youtube_id ? "https://youtu.be/" + song.youtube_id : "";
     $("settings").showModal();
   });
-  for (const d of document.querySelectorAll("dialog")) {
+  for (const d of [$("settings"), $("lyrics")]) {
     d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
   }
 
@@ -505,14 +588,16 @@
       await api.updateSong(id, patch);
       Object.assign(song, patch);
       head();
+      if (!yt) mine.video = false;
       $("settings").close();
+      chooseSource();
       toast("Perubahan tersimpan");
     } catch (err) { editError(err.message); }
   });
   let sure = false;
   $("delete").addEventListener("click", async () => {
     if (!sure) { sure = true; $("delete").textContent = "Tekan lagi untuk menghapus"; setTimeout(() => { sure = false; $("delete").textContent = "Hapus lagu"; }, 4000); return; }
-    try { await api.deleteSong(id); await api.audio.remove(id); location.href = "/library.html"; } catch (err) { editError(err.message); }
+    try { await api.deleteSong(id); location.href = "/library.html"; } catch (err) { editError(err.message); }
   });
 
   function toast(text) {

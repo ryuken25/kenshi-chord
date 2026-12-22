@@ -1,7 +1,7 @@
 /* =================================================================
    KENSHICHORD — API
    Panggilan ke server sendiri, LRCLIB untuk lirik, dan penyimpanan di
-   perangkat (file audio, kunci edit, pilihan tampilan).
+   perangkat (kunci edit dan pilihan tampilan).
    ================================================================= */
 
 (function () {
@@ -32,33 +32,6 @@
     set(k, v) { try { localStorage.setItem("kc." + k, JSON.stringify(v)); } catch (_) { /* mode privat */ } }
   };
 
-  /* ---------- File audio di IndexedDB ---------- */
-  function db() {
-    return new Promise((resolve, reject) => {
-      const r = indexedDB.open("kenshichord", 1);
-      r.onupgradeneeded = () => r.result.createObjectStore("audio");
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
-  }
-  async function tx(mode, fn) {
-    const d = await db();
-    try {
-      return await new Promise((resolve, reject) => {
-        const t = d.transaction("audio", mode);
-        const req = fn(t.objectStore("audio"));
-        t.oncomplete = () => resolve(req.result);
-        t.onerror = () => reject(t.error);
-        t.onabort = () => reject(t.error);
-      });
-    } finally { d.close(); }
-  }
-  const audio = {
-    put: (id, file) => tx("readwrite", (s) => s.put(file, id)).catch(() => null),
-    get: (id) => tx("readonly", (s) => s.get(id)).catch(() => null),
-    remove: (id) => tx("readwrite", (s) => s.delete(id)).catch(() => null)
-  };
-
   const token = (id) => store.get("edit", {})[id] || "";
 
   /* ---------- LRCLIB, langsung dari browser. Lirik tidak disimpan di server kami. ---------- */
@@ -69,12 +42,12 @@
     if (!res.ok) throw new Error("Pencarian lirik sedang tidak bisa dipakai.");
     return res.json();
   }
-  const slim = (r) => ({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, synced: r.syncedLyrics || "" });
+  const slim = (r) => ({ id: r.id, title: r.trackName, artist: r.artistName, album: r.albumName, duration: r.duration, synced: r.syncedLyrics || "", plain: r.plainLyrics || "" });
 
   const api = {
     listSongs: ({ q = "", sort = "", offset = 0 } = {}) => call("/api/songs?" + new URLSearchParams({ q, sort, offset })),
-    getSong: (id) => call("/api/songs/" + encodeURIComponent(id)),
-    findByHash: (hash) => call("/api/songs?hash=" + hash).then((r) => r.id),
+    getSong: (id) => call("/api/songs/" + encodeURIComponent(id), token(id) ? { headers: { "X-Edit-Token": token(id) } } : {}),
+    findByHash: (hash) => call("/api/songs?hash=" + hash),
     findByYoutube: (id) => call("/api/songs?youtube=" + encodeURIComponent(id)).then((r) => r.id),
     youtube: (id) => call("/api/youtube?id=" + encodeURIComponent(id)),
     romaji: (lines) => call("/api/romaji", { method: "POST", body: JSON.stringify({ lines }) }).then((r) => r.lines),
@@ -88,14 +61,15 @@
     updateSong: (id, patch) => call("/api/songs/" + id, { method: "PATCH", body: JSON.stringify(patch), headers: { "X-Edit-Token": token(id) } }),
     deleteSong: (id) => call("/api/songs/" + id, { method: "DELETE", headers: { "X-Edit-Token": token(id) } }),
 
+    /** Yang panjangnya paling dekat dulu. Yang tanpa tanda waktu ikut di belakang. */
     async searchLyrics({ title, artist, duration }) {
       const list = (await lrc("/search?" + new URLSearchParams({ track_name: title, ...(artist ? { artist_name: artist } : {}) }))) || [];
-      return list.filter((r) => r.syncedLyrics).map(slim)
-        .sort((a, b) => Math.abs(a.duration - duration) - Math.abs(b.duration - duration));
+      return list.map(slim).filter((r) => r.synced || r.plain)
+        .sort((a, b) => !a.synced - !b.synced || Math.abs(a.duration - duration) - Math.abs(b.duration - duration));
     },
     getLyrics: (id) => lrc("/get/" + id).then((r) => (r ? slim(r) : null)),
 
-    audio, store
+    store
   };
 
   /** Ambil ID dari segala bentuk link YouTube. */
