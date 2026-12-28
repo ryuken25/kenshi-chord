@@ -14,11 +14,19 @@ Ada dua bagian yang berdiri sendiri.
 ```bash
 cd frontend
 npm install
-export DATABASE_URL=...   # Neon
-npm run migrate           # sekali saja, aman diulang
-npm run dev               # http://localhost:4190
+npm run dev:local         # http://localhost:4190, database kecil di komputer sendiri
 npm test
 ```
+
+Untuk memakai Neon, isi `DATABASE_URL`, lalu jalankan `npm run migrate`, `npm run reindex`, dan `npm run dev`. Dua yang pertama aman diulang.
+
+| Halaman | Isi |
+|---|---|
+| Beranda | Cari lagu, tempel link YouTube, atau pilih file |
+| Koleksi | Semua lagu, dicari pakai kanji, kana, atau romaji, bisa disaring yang chordnya sampai lima |
+| Lembar chord | Chord dan lirik yang jalan bareng lagunya, dengan mode panggung |
+| Alat | Tuner, metronom, kamus chord, dan latihan buatan sendiri |
+| Punyamu | Favorit, daftar main, riwayat, dan pengaturan, disimpan di perangkat sendiri |
 
 Alurnya
 
@@ -32,8 +40,7 @@ YouTube tidak mengizinkan browser membaca suara videonya, jadi link YouTube memb
 
 Mode mainnya ada band, melodi, iringan, metronom, dan senyap. Semuanya synth, file pengunjung tidak pernah diputar.
 
-Variabel di Vercel yaitu `DATABASE_URL`, `IP_SALT` (acak, untuk batas simpan harian), dan `ADMIN_TOKEN` (kunci untuk mengubah atau menghapus lagu apa pun lewat header `X-Edit-Token`).
-Deploy dengan `npx vercel deploy --prod` dari folder `frontend/`.
+Variabel, urutan rilis, dan cara mundur ada di [frontend/docs/RILIS.md](frontend/docs/RILIS.md). Aturan desain di [frontend/docs/DESAIN.md](frontend/docs/DESAIN.md), asal semua foto dan huruf di [frontend/docs/ASET.md](frontend/docs/ASET.md).
 
 Lima lagu awal adalah lagu domain publik. Rekamannya dibuat sendiri oleh `scripts/make-songs.py`, lalu dideteksi dan dimasukkan oleh `scripts/seed.js`.
 
@@ -46,15 +53,16 @@ Lisensi model ada di `frontend/models/README.md`.
 ```
 chord/
 ├── frontend/                   ← Situs web di Vercel
-│   ├── index.html              Pilih file, deteksi, simpan
-│   ├── song.html               Lembar chord
-│   ├── library.html            Koleksi
-│   ├── css/style.css           Semua gaya
-│   ├── js/                     Deteksi (engine/), lembar chord, pemutar, diagram
-│   ├── api/                    Fungsi Vercel (songs, youtube, romaji)
-│   ├── models/                 BTC dan Beat This! dalam ONNX
-│   ├── db/schema.sql           Skema Neon
-│   └── scripts/                Vendor, migrasi, isi awal, server lokal
+│   ├── pages/                  Isi tiap halaman, dirakit scripts/pages.js
+│   ├── css/                    style.css untuk semua, sisanya satu per halaman
+│   ├── js/                     Deteksi (engine/), lembar chord, pemutar, alat
+│   ├── api/                    Fungsi Vercel (songs, artists, youtube, romaji)
+│   ├── assets/                 Foto, ikon, dan huruf
+│   ├── models/                 BTC, Beat This!, dan Basic Pitch dalam ONNX
+│   ├── db/                     Skema Neon dan cara membatalkannya
+│   ├── docs/                   Desain, aset, dan rilis
+│   ├── scripts/                Rakit halaman, migrasi, isi awal, server lokal
+│   └── tests/                  node --test
 ├── backend/                    ← Python FastAPI (FASE 1)
 │   ├── app/
 │   │   ├── main.py             FastAPI app + CORS + mount routes

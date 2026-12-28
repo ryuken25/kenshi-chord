@@ -27,13 +27,18 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 Swagger UI: `http://127.0.0.1:8000/docs`
 
-**Website (:4190, static files plus `api/`):**
+**Website (:4190, `pages/` templates plus `api/`):**
 ```bash
 cd frontend && npm install
-DATABASE_URL=... npm run migrate   # idempotent
-DATABASE_URL=... npm run dev
+npm run dev:local                  # local Postgres (PGlite) in .local/db, no Neon needed
 npm test                           # node --test, no DB or browser needed
+npm run build                      # writes public/
+
+DATABASE_URL=... npm run migrate   # idempotent
+DATABASE_URL=... npm run reindex   # search columns of older songs, idempotent
+DATABASE_URL=... npm run dev
 ```
+`dev:local` = migrate, reindex, serve. Only one process may open `.local/db`: never run migrate, reindex, seed or a second server on it while the dev server runs. Pages and CSS are read on each request, a change in `api/` needs a restart. Environment variables and the release order are in `frontend/docs/RILIS.md`.
 
 **Run the FASE 2 ML pipeline end-to-end on a single YouTube URL:**
 ```bash
@@ -192,23 +197,37 @@ This is the active development target. 8 stages, run sequentially in `main(url, 
 
 ### Frontend (`frontend/`)
 
-Vanilla HTML/CSS/JS, no bundler. `npm run build` only copies the pinned onnxruntime-web files into `/vendor` (gitignored). Pages: `index.html`, `library.html`, `song.html?id=`. "Cari chord" is a dialog, `js/find.js`, injected on all three; any `[data-find]` element opens it.
+Vanilla HTML/CSS/JS, no bundler, no framework. Docs in simple Indonesian: `docs/DESAIN.md` (design system), `docs/ASET.md` (every asset, source, licence), `docs/RILIS.md` (release and rollback). Skills in `.claude/skills/`: start with `kenshi-frontend-design`, check with `visual-regression-review` and `anti-ai-slop-review`, release with `production-readiness`. Project rules win over the third-party skills there; `secure-skill-installation` lists their origin and how to vet a new one.
 
+- **Pages**: `pages/*.html` hold only the `<main>` part. The first line is a JSON comment: `title`, `description`, `css`, `js`, `nav`, `hidden` (noindex). `scripts/pages.js` adds head, header, language menu, footer and scripts, for the dev server (on each request) and for `npm run build`, which writes `public/`. `CORE` in that file loads on every page, the page's own last script loads last. Pages: `index`, `library`, `song`, `tools`, `mine`, `404`.
+- **Bundles**: the build joins each page's CSS and JS into hashed files `public/p/<hash>.css|js` (immutable cache). The dev server serves the separate files. `LAZY` in `scripts/pages.js` (detector, dialog, player, sheet) is not in the first bundle unless the page asks for it; `js/need.js` loads it on first use. `many` in a page's meta marks a page that serves many URLs (the song page), whose canonical is set by JS.
+- **CSS**: `css/style.css` = tokens and shared components, then one file per page (`home`, `library`, `song`, `tools`, `mine`). `mine` also loads `library.css`.
+- **CSP**: set in `vercel.json` and applied by the dev server too. No inline scripts or event handlers. Outside hosts allowed: jsdelivr, YouTube (script, frame, `i.ytimg.com`), LRCLIB, Hugging Face, Google Fonts. A new host needs a change there.
+- **"Cari chord"** is a dialog, `js/find.js`, on all pages; any `[data-find]` element opens it (`data-find="file"` or `"mic"` goes straight there).
 - **`js/engine/`** (UMD, runs in workers and in Node): `dsp.js` = CQT and log-mel matching the features the models were trained on; `analyze.js` = `runOp` (one unit of heavy work) and `analyze(y, exec, onProgress)`; `worker.js` = thin wrapper. `runMelody` turns Basic Pitch output into one melody line. `lyrics-worker.js` is a module worker running Whisper through transformers.js from jsdelivr. `js/detect.js` decodes audio and spreads ops over a worker pool. ONNX runs single-threaded per worker on purpose: threaded WASM needs COOP/COEP headers, which would break the YouTube embed.
 - **Analysis format** (stored in `songs.analysis`): `{v:1, duration, bpm, key:"F# major", time_sig, beats:[sec], downbeats:[beat index], chords:[[beat index, name]]}`. Chord names use sharps and the 14 qualities in `TONES` (`chord-utils.js`), or `N`. `api/_lib/validate.js` rebuilds it field by field; change both together and bump `v`.
 - **Melody** (`songs.melody`): `[[start sec, length sec, midi], ...]` or null for songs saved before it existed. Posting the same file again fills it in.
 - **Own lyrics** (`songs.own_lyrics`): `[{t, end?, words:[{w, r?, t?}]}]`, pasted, transcribed or tapped by the uploader. They may be copyrighted, so the API returns them only with the edit key. `js/align.js` (no DOM) times them.
-- **`js/sheet.js`**: analysis + timed lyrics → blocks (`line` or `bars`). Both hold bars of beats, and every beat belongs to exactly one block. A lyric line's beats carry the words that start there, so `drawLine` puts each chord name on the beat where it changes. No DOM.
-- **`js/song.js`** renders and follows playback, **`js/player.js`** has `SynthSource` (flute melody, chords voiced as guitar, ukulele or piano, taiko beats, scheduled in Web Audio). `js/arrange.js` (no DOM) cleans the melody and decides when chords are strummed. The chosen instrument and chord shape drive the diagram, the chord card and the sound together, through `diagram.shapes` and `diagram.notes`. Play modes (`MODES` in `song.js`: band, melody, chords, click, silent) are presets of `SynthSource.parts`; YouTube is a separate source. `Clicker` in `player.js` does the count-in and the metronome over a video. Everything except the YouTube video is synth: never play the visitor's file.
+- **`js/brief.js`** (server and browser): one song → `{strip, preview, kinds}`. `strip` rows are `[start 0..1000, height 0..6 or -1, 1 if minor]`, `kinds` = number of different chords. **`js/strip.js`** draws the strip as the song silhouette, used in lists, setlists and as the seek bar.
+- **`js/list.js`** = `KC.ui`: `h`, `songRow`, `heart`, `toast`, `clock`, `key`, `slim`. **`js/search.js`** adds live results to a search form.
+- **`js/shelf.js`**: favourites, setlists, history and practice time, only in `localStorage["kc.shelf"]`, never sent anywhere. `slim` copies of songs are kept so the page works without the server. Shown on `mine.html`.
+- **`js/sheet.js`**: analysis + timed lyrics → blocks (`line` or `bars`). Both hold bars of beats, and every beat belongs to exactly one block. A lyric line's beats carry the words that start there, so each chord name sits on the beat where it changes. **`js/sections.js`** splits the sheet into lettered parts; parts with alike chords share a letter, it never guesses which one is the chorus. Neither touches the DOM.
+- **`js/song.js`** renders and follows playback (by line, by page or off; a manual scroll suspends it until "Ke baris sekarang"), stage mode ("Panggung", full screen plus wake lock), loops, notes per part. **`js/fix.js`** (no DOM) corrects chord names, always stored in the original key: the owner PATCHes `{chords: [names]}` with the same count, everyone else keeps them in `kc.song.<id>`. Display settings live in `kc.prefs`.
+- **`js/player.js`** has `SynthSource` (flute melody, chords voiced as guitar, ukulele or piano, taiko beats, scheduled in Web Audio). `js/arrange.js` (no DOM) cleans the melody and decides when chords are strummed. The chosen instrument and chord shape drive the diagram, the chord card and the sound together, through `diagram.shapes` and `diagram.notes`. Play modes (`MODES` in `song.js`: band, melody, chords, click, silent) are presets of `SynthSource.parts`; YouTube is a separate source. `Clicker` does the count-in and the metronome over a video. Everything except the YouTube video is synth: never play the visitor's file.
+- **`js/tools.js`** + `tools.html`: tuner (`js/pitch.js`, McLeod method, no DOM), metronome, chord dictionary, own progressions. Tabs by hash.
+- **`js/practice.js`**: built-in and self-made progressions, opened as `song.html?id=latihan-...`. A self-made one is encoded in its ID, no database.
+- **`js/chord-diagram.js`** finds fingerings by search, so every detectable chord has a shape; `COMMON` holds the customary ones. `view.left` mirrors for left-handed players.
 - **YouTube links** (`find.js`): a stored song opens directly; otherwise the dialog embeds the video, `js/titles.js` (no DOM) guesses title and artist, and LRCLIB lyrics follow the video. Chords need audio, so the visitor picks a file or lets the page listen through the microphone while the video plays. The recording pauses with the video and `lead` pads its start, so beat times equal video times.
-- **Languages** (`js/i18n.js`): Indonesian source strings are the keys, `say(text, vars)` gives English or Japanese, `apply(root)` translates static HTML. Every new visible string needs a row in `ROWS`; `tests/i18n.test.js` checks. Choice in `localStorage["kc.lang"]`, `?lang=en|ja|id` also works, default Indonesian.
+- **Languages** (`js/i18n.js`): Indonesian source strings are the keys, `say(text, vars)` gives English or Japanese, `js/page.js` runs `apply(root)` on static HTML. Every new visible string needs a row in `ROWS`; `tests/i18n.test.js` checks. The menu in the header (`#lang-btn`) or `?lang=en|ja|id` sets it, stored in `localStorage["kc.lang"]`, default Indonesian.
+- **Fonts**: Latin subsets are self-hosted in `assets/fonts/` with their licences. `js/page.js` loads the Japanese glyphs from Google Fonts only when the page has Japanese text.
 - **Lyric timing**: LRCLIB copies the same stamps onto versions of other lengths, so `align.origin` finds the version a lyric was really timed for. If it differs from the song (or the Whisper model is already cached) the vocals are transcribed and `align.fit` finds the shift, which may change mid-song but never moves a line before the previous one (repeated choruses used to swap), plus word times. `songs.lyric_timing` stores numbers only, one row per LRC line. The Save button may be pressed while this runs, saving then waits for it. atar wants as few steps as possible here.
-- **`js/practice.js`**: three built-in progressions, opened as `song.html?id=latihan-...`, no database.
-- **`js/chord-diagram.js`** finds fingerings by search, so every detectable chord has a shape; `COMMON` holds the customary ones.
-- **`api/`**: Vercel functions. Anyone can POST a song (40 per IP hash per day); PATCH/DELETE need the edit token kept in the uploader's localStorage, or `ADMIN_TOKEN`.
-- **Models** are immutable-cached: a changed model needs a new file name.
+- **`api/`**: Vercel functions, region `sin1`. `GET /api/songs?q=&sort=judul|tempo&offset=&artist=&easy=1` (easy = five chords or fewer; lists carry the brief, not the full chords), `?hash=`, `?youtube=`, `POST /api/songs`, `GET|PATCH|DELETE /api/songs/:id`, `GET /api/artists`, `GET /api/youtube`, `POST /api/romaji`. Anyone can POST a song (40 per IP hash per day); PATCH/DELETE need the edit token kept in the uploader's localStorage, or `ADMIN_TOKEN`. `limit()` in `_lib/http.js` is per instance, so it only slows one client down.
+- **Search** (`api/_lib/search.js`): `songs.search` holds the text folded to romaji plus kanji readings, matched with `pg_trgm`; `songs.kinds` feeds the easy filter. Both are written on save and edit, `npm run reindex` fills old rows. While the columns do not exist the API falls back to the old `ILIKE` search, so code may ship before the migration. `db/undo-7.sql` removes them.
+- **Models** are immutable-cached: a changed model needs a new file name. Assets and fonts are cached for a week.
 
-Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. Look: white and blue in light mode, black and red in dark mode (tokens at the top of `css/style.css`; `--field` is the solid colour and means "here, now"), Dela Gothic One for titles, Zen Kaku Gothic New for the rest. Real museum photos of a yoroi armour and a katana (The Met, public domain, credited in the footer). atar asked for armour and sword only, never a person or face, and rejected illustrated samurai and generic layouts as AI slop. No card grids, crests or decorative fills.
+Rules: audio is never uploaded or kept, not even in IndexedDB. LRCLIB lyrics are fetched live; only public-domain ones (`scripts/seed.js`) are shown to everyone from our DB. No YouTube downloading. Do not import chord sheets from other chord sites. Copy is casual Indonesian without em-dashes. No production deploy or Neon migration without atar's explicit yes for that release.
+
+Look, "the cut": white and blue in light mode, black and red in dark mode (tokens at the top of `css/style.css`). Every slanted edge is 20 degrees (`--cut`, `.cut`) and marks a chord change, a part, the current position or the main action; only the home hero follows the angle of the sword. `--field` is the solid colour and means "here, now". Song silhouettes are the picture language. Dela Gothic One for titles, Barlow Condensed for chord names, Zen Kaku Gothic New for the rest. Real museum photos of a yoroi armour and a katana (The Met, public domain, credited in the footer). atar asked for armour and sword only, never a person or face, and rejects anything that looks like AI slop, down to small controls: illustrated samurai, card grids, rounded boxes, pills, stock icons, native-looking selects, small labels above headings, crests, decorative fills.
 
 ### Key gotchas
 
