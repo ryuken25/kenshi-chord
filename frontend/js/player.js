@@ -249,6 +249,11 @@
       const line = new Float32Array(len + 1);
       let low = 0;
       for (let i = 0; i <= len; i++) { low += ((Math.random() * 2 - 1) - low) * bright; line[i] = low; }
+      // Dawai tidak meredam simpangan tetap, jadi rata-ratanya dibuang dulu. Tanpa ini nada tinggi kadang nyaris hilang
+      // Sampel pertama cuma terpakai sebagian (frac), jadi bobotnya juga segitu
+      let mean = (line[0] * frac) / (len + frac);
+      for (let i = 1; i <= len; i++) mean += line[i] / (len + frac);
+      for (let i = 0; i <= len; i++) line[i] -= mean;
       const keep = Math.pow(0.001, 1 / (f * sustain));
       let last = 0;
       for (let i = 0, p = 0; i < out.length; i++) {

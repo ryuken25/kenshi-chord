@@ -1,0 +1,23 @@
+<!--{"title": "Koleksi chord, Kenshi Chord", "description": "Kumpulan lembar chord yang sudah dibuat di Kenshi Chord.", "nav": "library", "css": ["library"], "js": ["library"]}-->
+  <main id="main" class="wrap">
+    <h1 class="page-title" id="title">Koleksi chord</h1>
+    <p class="about" id="about" hidden><a href="/library.html" id="all">Semua lagu</a><span id="facts"></span></p>
+    <form class="search" id="search" role="search">
+      <input type="search" id="q" aria-label="Cari judul atau penyanyi" placeholder="Cari judul atau penyanyi" maxlength="100" autocomplete="off" enterkeyhint="search" />
+    </form>
+    <div class="sift">
+      <div class="picks" id="sort" role="group" aria-label="Urutkan">
+        <button type="button" data-v="">Terbaru</button>
+        <button type="button" data-v="judul">Judul</button>
+        <button type="button" data-v="tempo">Tempo</button>
+      </div>
+      <div class="picks"><button type="button" id="easy" aria-pressed="false">Sampai 5 chord</button></div>
+      <p class="muted"><span id="count" role="status"></span> <a href="#penyanyi" id="jump" hidden></a></p>
+    </div>
+    <ul class="songs" id="list" aria-busy="true"></ul>
+    <div class="after" id="after" hidden><button type="button" class="btn" id="more">Muat lagi</button></div>
+    <section class="section" id="penyanyi" hidden>
+      <div class="section-head"><h2 id="people">Penyanyi</h2></div>
+      <ul class="names" id="names"></ul>
+    </section>
+  </main>

@@ -324,7 +324,240 @@
     ["Videonya tidak ditemukan. Cek lagi linknya.", "Video not found. Check the link again.", "動画が見つかりません。リンクを確認してください。"],
     ["Lagu tidak ditemukan", "Song not found", "曲が見つかりません"],
     ["Hanya yang menyimpan lagu ini yang bisa mengubahnya", "Only the person who saved this song can change it", "この曲を変更できるのは保存した人だけです"],
-    ["Sudah banyak lagu yang kamu simpan hari ini. Lanjut besok ya.", "You've saved a lot of songs today. Come back tomorrow.", "今日はもうたくさん保存しました。続きはまた明日。"]
+    ["Sudah banyak lagu yang kamu simpan hari ini. Lanjut besok ya.", "You've saved a lot of songs today. Come back tomorrow.", "今日はもうたくさん保存しました。続きはまた明日。"],
+    // Server dan bagian yang sama di semua halaman
+    ["Terlalu sering. Tunggu sebentar lalu coba lagi.", "Too many tries. Wait a moment and try again.", "回数が多すぎます。少し待ってからもう一度試してください。"],
+    ["Data terlalu besar", "Too much data", "データが大きすぎます"],
+    ["Lirik terlalu panjang", "The lyrics are too long", "歌詞が長すぎます"],
+    ["Langsung ke isi", "Skip to content", "本文へ移動"],
+    ["Halaman tidak ada, Kenshi Chord", "Page not found, Kenshi Chord", "ページが見つかりません Kenshi Chord"],
+    ["Halaman ini tidak ada", "This page doesn't exist", "このページはありません"],
+    ["Mungkin alamatnya salah ketik, atau lagunya sudah dihapus.", "The address may be mistyped, or the song was deleted.", "アドレスの入力ミスか、曲が削除された可能性があります。"],
+    ["Ke beranda", "Go to the home page", "トップページへ"],
+    // Halaman utama, koleksi, dan Punyamu
+    ["Judul, penyanyi, atau link YouTube", "Title, artist or YouTube link", "曲名、アーティスト、YouTubeリンク"],
+    ["Cari", "Search", "検索"],
+    ["Judul, penyanyi, atau link", "Title, artist or link", "曲名、アーティスト、リンク"],
+    ["Lagunya belum ada?", "Song not here yet?", "曲が見つからない？"],
+    ["Lanjut main", "Pick up where you left off", "続きから弾く"],
+    ["Favoritmu", "Your favourites", "お気に入り"],
+    ["Buat sendiri", "Build your own", "自分で作る"],
+    ["Sampai {a} dari {b}", "At {a} of {b}", "{b}中{a}まで"],
+    ["Coba lagi", "Try again", "もう一度"],
+    ["Hasil pencarian", "Search results", "検索結果"],
+    ["Belum ada lagu yang cocok dengan {q}.", "Nothing matches {q} yet.", "「{q}」に合う曲はまだありません。"],
+    ["Buat chordnya dari YouTube, file, atau mikrofon", "Get the chords from YouTube, a file or the mic", "YouTube、ファイル、マイクからコードを作る"],
+    ["Cari semua yang cocok dengan {q}", "See everything that matches {q}", "「{q}」に合う曲をすべて見る"],
+    ["Buka link YouTube ini", "Open this YouTube link", "このYouTubeリンクを開く"],
+    // Koleksi dan Punyamu
+    ["1 lagu", "1 song", "1曲"],
+    ["Sampai 5 chord", "Up to 5 chords", "コード5個まで"],
+    ["Semua lagu", "All songs", "すべての曲"],
+    ["{n} penyanyi", "{n} artists", "アーティスト{n}組"],
+    ["main di {k}", "in {k}", "キーは{k}"],
+    ["Belum ada {q} di sini.", "No {q} here yet.", "{q}はまだありません。"],
+    ["Bikin saja chordnya. Tempel link YouTube atau pakai file lagunya.", "Make the chords yourself. Paste a YouTube link or use the song file.", "自分でコードを作れます。YouTubeリンクを貼るか、曲ファイルを使ってください。"],
+    ["Belum ada lagu yang cocok.", "No matching songs yet.", "該当する曲がまだありません。"],
+    ["Cari juga yang chordnya lebih banyak", "Include songs with more chords", "コードが多い曲も探す"],
+    ["Kamu sedang offline.", "You're offline.", "オフラインです。"],
+    ["Koleksinya gagal dimuat.", "The library didn't load.", "一覧を読み込めませんでした。"],
+    ["Punyamu", "Yours", "マイページ"],
+    ["Punyamu, Kenshi Chord", "Yours, Kenshi Chord", "マイページ Kenshi Chord"],
+    ["Lagu favorit, daftar main, riwayat, dan pengaturanmu. Semuanya disimpan di perangkat ini.", "Your favourites, setlists, history and settings, all kept on this device.", "お気に入り、セットリスト、履歴、設定。すべてこの端末に保存されます。"],
+    ["Bagian", "Sections", "項目"],
+    ["Favorit", "Favourites", "お気に入り"],
+    ["Favorit, {n}", "Favourite, {n}", "お気に入り、{n}"],
+    ["Daftar main", "Setlists", "セットリスト"],
+    ["Riwayat", "History", "履歴"],
+    ["kurang dari semenit", "less than a minute", "1分未満"],
+    ["Tekan hati di lagu yang kamu suka", "Tap the heart on songs you like", "好きな曲のハートを押そう"],
+    ["Lagunya langsung tersimpan di sini, tanpa akun. Coba dari yang ini.", "They're saved here right away, no account needed. Try one of these.", "アカウントなしで、すぐここに保存されます。まずはこの中から。"],
+    ["{n} lagu sudah jadi favorit.", "{n} in your favourites.", "お気に入りは{n}曲です。"],
+    ["Lihat semua koleksi", "See the whole library", "一覧をすべて見る"],
+    ["Misalnya Manggung Sabtu", "Like Saturday gig", "例 土曜のライブ"],
+    ["Nama daftar", "Setlist name", "リスト名"],
+    ["Buat", "Create", "作成"],
+    ["Sudah 50 daftar, itu batasnya.", "That's 50 setlists, the limit.", "50個で上限です。"],
+    ["Susun lagu yang mau kamu mainkan", "Line up the songs you want to play", "弾きたい曲を並べよう"],
+    ["Beri nama, isi lagunya, lalu mainkan berurutan dari atas ke bawah.", "Give it a name, add songs, then play them in order from top to bottom.", "名前をつけて曲を入れたら、上から順番に弾けます。"],
+    ["Belum ada lagunya", "No songs yet", "まだ曲がありません"],
+    ["Daftarnya sudah tidak ada", "This setlist is gone", "このリストはもうありません"],
+    ["Semua daftar", "All setlists", "すべてのリスト"],
+    ["Mainkan dari atas", "Play from the top", "最初から弾く"],
+    ["Ganti nama", "Rename", "名前を変更"],
+    ["Hapus daftar", "Delete setlist", "リストを削除"],
+    ["Daftarnya dihapus.", "Setlist deleted.", "リストを削除しました。"],
+    ["Naikkan {n}", "Move {n} up", "{n}を上へ"],
+    ["Turunkan {n}", "Move {n} down", "{n}を下へ"],
+    ["Keluarkan {n}", "Remove {n}", "{n}を外す"],
+    ["Lagunya dikeluarkan dari daftar.", "Song removed from the setlist.", "曲をリストから外しました。"],
+    ["Tambah lagu", "Add songs", "曲を追加"],
+    ["Tambah", "Add", "追加"],
+    ["{n} masuk daftar.", "{n} added.", "{n}を追加しました。"],
+    ["Tidak ada lagu lain yang cocok.", "No other songs match.", "ほかに該当する曲はありません。"],
+    ["Semua lagunya sudah masuk.", "Every song is already in.", "すべての曲が入っています。"],
+    ["Hari ini", "Today", "今日"],
+    ["Kemarin", "Yesterday", "昨日"],
+    ["{n} dalam 7 hari", "{n} in 7 days", "7日間で{n}"],
+    ["tidak latihan", "no practice", "練習なし"],
+    ["Lagu yang kamu buka muncul di sini", "Songs you open show up here", "開いた曲がここに並びます"],
+    ["Kalau berhenti di tengah, nanti bisa lanjut dari detik yang sama. Pemanasan dulu dengan latihan ini.", "If you stop halfway, you can pick up at the same second. Warm up with these.", "途中でやめても、同じところから再開できます。まずはこの練習で指ならし。"],
+    ["Lanjut dari {t}", "Continue from {t}", "{t}から再開"],
+    ["Tampilan", "Theme", "画面の色"],
+    ["Gambar chordnya dibalik", "Chord diagrams are mirrored", "コード図を左右反転"],
+    ["Lembar ikut lagunya", "Sheet follows the song", "譜面の追従"],
+    ["Per baris", "By line", "1行ずつ"],
+    ["Per halaman", "By page", "1ページずつ"],
+    ["Diam", "Stay put", "動かさない"],
+    ["Datamu", "Your data", "あなたのデータ"],
+    ["Favorit, daftar main, riwayat, dan pengaturan cuma ada di browser ini. Kalau data browsernya dihapus, semuanya ikut hilang.", "Favourites, setlists, history and settings live only in this browser. If you clear your browser data, they go with it.", "お気に入り、セットリスト、履歴、設定はこのブラウザだけにあります。ブラウザのデータを消すと一緒に消えます。"],
+    ["Kalau kamu menyimpan lagu ke koleksi, judul, penyanyi, chord, melodi, dan link videonya dikirim ke server dan bisa dibuka semua orang. Lirik yang kamu tambahkan sendiri ikut tersimpan di sana, tapi cuma kamu yang bisa melihatnya.", "When you save a song to the library, its title, artist, chords, melody and video link go to the server and anyone can open them. Lyrics you add yourself are stored there too, but only you can see them.", "曲を一覧に保存すると、曲名、アーティスト、コード、メロディ、動画リンクがサーバーに送られ、誰でも開けます。自分で追加した歌詞も保存されますが、見られるのはあなただけです。"],
+    ["Suara lagunya tidak pernah diunggah. Deteksinya jalan di perangkatmu.", "The audio is never uploaded. Detection runs on your device.", "音声がアップロードされることはありません。検出は端末の中で行います。"],
+    ["Simpan cadangan", "Save a backup", "バックアップを保存"],
+    ["Pakai cadangan", "Load a backup", "バックアップを読み込む"],
+    ["Hapus semuanya", "Delete everything", "すべて削除"],
+    ["Cadangan juga berisi izin mengubah lagu yang kamu simpan, jadi jangan dibagikan.", "The backup also holds the keys for editing songs you saved, so don't share it.", "バックアップには保存した曲を編集する権限も含まれるので、人に渡さないでください。"],
+    ["Ini bukan file cadangan Kenshi Chord.", "This isn't a Kenshi Chord backup.", "Kenshi Chordのバックアップではありません。"],
+    ["Cadangannya masuk. {f} favorit, {d} daftar main, {r} riwayat.", "Backup loaded. Favourites {f}, setlists {d}, history {r}.", "読み込みました。お気に入り{f}件、リスト{d}件、履歴{r}件。"],
+    ["Hapus semuanya dari browser ini?", "Delete everything from this browser?", "このブラウザからすべて削除しますか？"],
+    ["{f} favorit, {d} daftar main, riwayat, waktu latihan, dan pengaturan akan hilang. Ini tidak bisa dibatalkan.", "Your favourites ({f}), setlists ({d}), history, practice time and settings will be gone. This can't be undone.", "お気に入り{f}件、リスト{d}件、履歴、練習時間、設定が消えます。元に戻せません。"],
+    ["{n} lagu yang kamu simpan tetap ada di koleksi, tapi kamu tidak bisa mengubah atau menghapusnya lagi.", "Songs you saved ({n}) stay in the library, but you won't be able to edit or delete them any more.", "保存した{n}曲は一覧に残りますが、もう編集も削除もできません。"],
+    // Alat
+    ["Alat", "Tools", "ツール"],
+    ["Tuner, metronom, dan kamus chord, Kenshi Chord", "Tuner, metronome and chord finder, Kenshi Chord", "チューナー、メトロノーム、コード辞典 Kenshi Chord"],
+    ["Stem gitar, ukulele, dan bas, main dengan metronom, cari bentuk chord, dan buat latihan chord sendiri.", "Tune guitar, ukulele and bass, play with a metronome, look up chord shapes and build your own chord practice.", "ギター、ウクレレ、ベースのチューニング、メトロノーム、コードの押さえ方、自作のコード練習。"],
+    ["Tuner", "Tuner", "チューナー"],
+    ["Chord", "Chords", "コード"],
+    ["Nyalakan mikrofon", "Turn on the mic", "マイクをオン"],
+    ["Matikan mikrofon", "Turn off the mic", "マイクをオフ"],
+    ["Kenali senarnya otomatis", "Detect the string for me", "弦を自動で判別"],
+    ["Suaranya diolah di perangkat ini saja dan tidak disimpan.", "The sound stays on this device and is never saved.", "音はこの端末だけで処理し、保存しません。"],
+    ["Senar", "Strings", "弦"],
+    ["Senar {n}", "String {n}", "{n}弦"],
+    ["Pas", "In tune", "ぴったり"],
+    ["Kencangkan", "Tighten", "締める"],
+    ["Kendurkan", "Loosen", "ゆるめる"],
+    ["sen", "cents", "セント"],
+    ["Stem lewat mikrofon, atau ketuk senar di bawah dan samakan dengan telinga.", "Tune with the mic, or tap a string below and match it by ear.", "マイクで合わせるか、下の弦をタップして耳で合わせます。"],
+    ["Izinkan mikrofonnya di browser.", "Allow the mic in your browser.", "ブラウザでマイクを許可してください。"],
+    ["Samakan senarmu dengan nada ini.", "Match your string to this note.", "この音に弦を合わせます。"],
+    ["Petik satu senar.", "Pluck a string.", "弦を1本弾いて。"],
+    ["Petik senar ini.", "Pluck this string.", "この弦を弾いて。"],
+    ["Belum terdengar. Dekatkan ke alat musiknya.", "Can't hear it yet. Move closer to the instrument.", "まだ聞こえません。楽器に近づけてください。"],
+    ["Mikrofonnya belum diizinkan. Buka izinnya di pengaturan browser, atau ketuk senar di bawah.", "The mic isn't allowed yet. Allow it in your browser settings, or tap a string below.", "マイクが許可されていません。ブラウザの設定で許可するか、下の弦をタップしてください。"],
+    ["Tidak ada mikrofon di sini. Ketuk senar di bawah lalu samakan dengan telinga.", "There's no mic here. Tap a string below and match it by ear.", "マイクが見つかりません。下の弦をタップして耳で合わせてください。"],
+    ["Browser ini tidak bisa memakai mikrofon. Ketuk senar di bawah lalu samakan dengan telinga.", "This browser can't use a mic. Tap a string below and match it by ear.", "このブラウザではマイクを使えません。下の弦をタップして耳で合わせてください。"],
+    ["Mikrofonnya sedang dipakai aplikasi lain. Tutup dulu, lalu coba lagi.", "Another app is using the mic. Close it, then try again.", "ほかのアプリがマイクを使っています。閉じてからもう一度試してください。"],
+    ["Nada acuan A4", "A4 reference", "基準音A4"],
+    ["Turunkan A4", "Lower A4", "A4を下げる"],
+    ["Naikkan A4", "Raise A4", "A4を上げる"],
+    ["Steman", "Tuning", "チューニング"],
+    ["Gitar standar", "Standard guitar", "ギター レギュラー"],
+    ["Gitar drop D", "Guitar drop D", "ギター ドロップD"],
+    ["Gitar turun setengah", "Guitar half step down", "ギター 半音下げ"],
+    ["Gitar DADGAD", "Guitar DADGAD", "ギター DADGAD"],
+    ["Gitar open G", "Guitar open G", "ギター オープンG"],
+    ["Bas", "Bass", "ベース"],
+    ["Ketukan dalam satu bar", "Beats in the bar", "1小節の拍"],
+    ["Ketukan {n}", "Beat {n}", "{n}拍目"],
+    ["keras", "loud", "強い"],
+    ["biasa", "normal", "ふつう"],
+    ["diam", "silent", "鳴らさない"],
+    ["Lebih pelan", "Slower", "遅く"],
+    ["Lebih cepat", "Faster", "速く"],
+    ["BPM", "BPM", "BPM"],
+    ["Ketuk temponya", "Tap the tempo", "タップでテンポ"],
+    ["Ketukan per bar", "Beats per bar", "1小節の拍数"],
+    ["Bunyi per ketukan", "Clicks per beat", "1拍の刻み"],
+    ["Berhenti setelah", "Stop after", "終了まで"],
+    ["Tidak usah", "Never", "止めない"],
+    ["{n} menit", "{n} min", "{n}分"],
+    ["{n} menit selesai.", "{n} minutes done.", "{n}分、終わりました。"],
+    ["Ketuk balok di atas untuk mengeraskan atau mematikan satu ketukan.", "Tap a block above to make that beat loud or silent.", "上のブロックをタップすると、その拍を強くしたり消したりできます。"],
+    ["Di keyboard, spasi untuk mulai, panah untuk tempo, T untuk mengetuk.", "On a keyboard, space starts, arrows change the tempo and T taps it.", "キーボードではスペースで開始、矢印でテンポ、Tでタップです。"],
+    ["Cara mencari", "How to search", "調べ方"],
+    ["Cari bentuk", "Find a shape", "押さえ方を調べる"],
+    ["Cari nama", "Find a name", "名前を調べる"],
+    ["Kidal", "Left-handed", "左利き"],
+    ["Bunyikan", "Play it", "鳴らす"],
+    ["Jenis chord", "Chord type", "コードの種類"],
+    ["Bentuk lain", "Other shapes", "ほかの押さえ方"],
+    ["minor", "minor", "マイナー"],
+    ["Belum ada bentuk yang enak di steman ini.", "No comfortable shape in this tuning yet.", "このチューニングで押さえやすい形は見つかりません。"],
+    ["Kosongkan", "Clear", "消す"],
+    ["Papan fret", "Fretboard", "指板"],
+    ["lepas", "open", "開放"],
+    ["Bisa juga disebut {n}", "Also called {n}", "{n}とも呼びます"],
+    ["Belum ada namanya. Coba geser satu nada.", "No name for this one. Try moving a note.", "名前が見つかりません。1音ずらしてみてください。"],
+    ["Ketuk fret yang kamu tekan.", "Tap the frets you're holding.", "押さえているフレットをタップします。"],
+    ["Tulis chordnya", "Type the chords", "コードを入力"],
+    ["Tulis chordnya, misalnya C G Am F", "Type chords, like C G Am F", "コードを入力（例 C G Am F）"],
+    ["{n} belum dikenal.", "I don't know {n} yet.", "{n}は読み取れません。"],
+    ["Sudah 16 chord, itu batasnya.", "That's 16 chords, the limit.", "16個で上限です。"],
+    ["Tulis di atas atau ketuk chord di bawah.", "Type above or tap a chord below.", "上に入力するか、下のコードをタップします。"],
+    ["Satu chord satu bar.", "One chord per bar.", "1小節に1コード。"],
+    ["Chord {n}, {c}", "Chord {n}, {c}", "{n}番目、{c}"],
+    ["Chord di {n}", "Chords in {n}", "{n}のコード"],
+    ["Tambah {n}", "Add {n}", "{n}を追加"],
+    ["Geser ke kiri", "Move left", "左へ"],
+    ["Geser ke kanan", "Move right", "右へ"],
+    ["Hapus", "Delete", "削除"],
+    ["Mulai dari kosong", "Start over", "最初から"],
+    ["Chordnya dihapus.", "Chord deleted.", "コードを削除しました。"],
+    ["Chordnya dikosongkan.", "Chords cleared.", "コードを消しました。"],
+    ["Batalkan", "Undo", "元に戻す"],
+    ["Salin tautannya", "Copy the link", "リンクをコピー"],
+    ["Tautannya disalin.", "Link copied.", "リンクをコピーしました。"],
+    ["Tautannya belum bisa disalin di sini.", "The link can't be copied here.", "ここではリンクをコピーできません。"],
+    ["Yang sudah jadi", "Ready-made ones", "用意してある練習"],
+    ["Latihan buatan sendiri", "Homemade practice", "自作の練習"],
+    // Lembar lagu
+    ["Masukkan daftar", "Add to setlist", "リストに入れる"],
+    ["Panggung", "Stage", "ステージ"],
+    ["Chord sekarang dan berikutnya", "Current and next chord", "今のコードと次のコード"],
+    ["Ke baris sekarang", "Back to the current line", "今の行に戻る"],
+    ["Mundur", "Back", "戻る"],
+    ["Maju", "Forward", "進む"],
+    ["Keluar", "Exit", "終了"],
+    ["Betulkan chord", "Fix this chord", "コードを直す"],
+    ["Main dari sini", "Play from here", "ここから弾く"],
+    ["Ulangi bagian ini", "Loop this part", "ここを繰り返す"],
+    ["Berhenti mengulang", "Stop looping", "繰り返しをやめる"],
+    ["Bagian {n}", "Part {n}", "セクション{n}"],
+    ["Catatan", "Note", "メモ"],
+    ["Misalnya petik pelan, masuk setelah drum", "Like pick softly, come in after the drums", "例 静かに弾く、ドラムのあとに入る"],
+    ["Simpan catatan", "Save note", "メモを保存"],
+    ["Nama daftar baru", "New setlist name", "新しいリストの名前"],
+    ["Tulis satu chord saja.", "Type just one chord.", "コードは1つだけ入力してください。"],
+    ["Di sini saja", "Only here", "ここだけ"],
+    ["Semua {c}, ada {n}", "Every {c}, {n} of them", "{c}をすべて、{n}か所"],
+    ["Kembalikan semua chord asli", "Put all the detected chords back", "検出されたコードに全部戻す"],
+    ["Berubah untuk semua orang yang membuka lagu ini.", "This changes for everyone who opens the song.", "この曲を開く全員に反映されます。"],
+    ["Tersimpan di perangkat ini saja.", "Saved on this device only.", "この端末だけに保存されます。"],
+    ["Chordnya sudah dibetulkan.", "Chord fixed.", "コードを直しました。"],
+    ["Data lagu", "Song details", "曲の情報"],
+    ["Lagu sebelumnya", "Previous song", "前の曲"],
+    ["Lagu berikutnya", "Next song", "次の曲"],
+    ["{n} dari {m} di {x}", "{n} of {m} in {x}", "{x} {n}/{m}"],
+    ["Nada dasar {n}", "Key of {n}", "キー{n}"],
+    ["Aslinya {n}", "Originally {n}", "原曲{n}"],
+    ["capo {n}", "capo {n}", "カポ{n}"],
+    ["mainnya di {n}", "played in {n}", "{n}のフォーム"],
+    ["Lembar", "Sheet", "譜面"],
+    ["Terdengar di {n}", "Sounds in {n}", "実際の音は{n}"],
+    ["Main", "Playing", "演奏"],
+    ["Pelan dulu, naik tiap ulangan", "Start slow, speed up each loop", "ゆっくり始めて繰り返すたびに速く"],
+    ["Saat mengulang bagian, temponya naik sedikit sampai 100%", "While a part loops, the tempo creeps up to 100%", "繰り返しのたびに少しずつ100%まで上がります"],
+    ["Diagramnya dibalik", "Mirrors the diagrams", "図を左右反転します"],
+    ["Ikuti lagunya", "Follow the song", "曲についていく"],
+    ["Keyboard dan pedal", "Keyboard and pedal", "キーボードとペダル"],
+    ["Spasi", "Space", "スペース"],
+    ["mulai dan jeda", "play and pause", "再生と一時停止"],
+    ["pindah baris", "change line", "行を移動"],
+    ["pindah baris di Panggung", "change line on Stage", "ステージで行を移動"],
+    ["keluar dari Panggung", "leave Stage", "ステージを終了"],
+    ["Sudah ada di sini, tekan untuk mengeluarkan", "Already in here, press to take it out", "追加済み。押すと外します"],
+    ["Masuk ke {n}.", "Added to {n}.", "{n}に入れました。"],
   ];
 
   const LANGS = ["id", "en", "ja"];
@@ -364,8 +597,29 @@
     if (asked) try { localStorage.setItem("kc.lang", asked); } catch (_) { /* mode privat */ }
     lang = asked || pick(saved) || "id";
     el.lang = lang;
-    // Disembunyikan sebentar supaya bahasa Indonesianya tidak sempat berkedip
-    if (lang !== "id") el.style.visibility = "hidden";
+  }
+
+  function change(v) {
+    try { localStorage.setItem("kc.lang", v); } catch (_) { /* mode privat */ }
+    const url = new URL(location.href);
+    url.searchParams.set("lang", v);
+    location.replace(url);
+  }
+
+  /** Daftar bahasa di kepala halaman. */
+  function menu() {
+    const btn = document.getElementById("lang-btn");
+    const list = document.getElementById("lang-list");
+    btn.textContent = { id: "ID", en: "EN", ja: "JP" }[lang];
+    btn.setAttribute("aria-label", say("Bahasa") + ", " + btn.textContent);
+    const open = (on) => { list.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+    btn.addEventListener("click", () => { open(list.hidden); if (!list.hidden) list.querySelector("[aria-current]").focus(); });
+    for (const b of list.querySelectorAll("button")) {
+      if (b.dataset.lang === lang) b.setAttribute("aria-current", "true");
+      b.addEventListener("click", () => change(b.dataset.lang));
+    }
+    btn.parentElement.addEventListener("keydown", (e) => { if (e.key === "Escape" && !list.hidden) { open(false); btn.focus(); } });
+    btn.parentElement.addEventListener("focusout", (e) => { if (!btn.parentElement.contains(e.relatedTarget)) open(false); });
   }
 
   /** Dipanggil tepat setelah isi halaman, sebelum skrip lain. */
@@ -375,17 +629,10 @@
     const about = document.querySelector('meta[name="description"]');
     if (about) about.content = say(about.content);
     document.documentElement.style.visibility = "";
-    const select = document.getElementById("lang");
-    select.value = lang;
-    select.addEventListener("change", () => {
-      try { localStorage.setItem("kc.lang", select.value); } catch (_) { /* mode privat */ }
-      const url = new URL(location.href);
-      url.searchParams.set("lang", select.value);
-      location.replace(url);
-    });
+    menu();
     const url = new URL(location.href);
     if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); try { if (localStorage.getItem("kc.lang")) history.replaceState(null, "", url); } catch (_) { /* mode privat */ } }
   }
 
-  return { ROWS, LANGS, say, num, apply, page, start, get lang() { return lang; }, set lang(v) { lang = v; } };
+  return { ROWS, LANGS, say, num, apply, page, start, change, get lang() { return lang; }, set lang(v) { lang = v; } };
 });

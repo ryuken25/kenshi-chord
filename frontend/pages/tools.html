@@ -1,0 +1,121 @@
+<!--{"title": "Tuner, metronom, dan kamus chord, Kenshi Chord", "description": "Stem gitar, ukulele, dan bas, main dengan metronom, cari bentuk chord, dan buat latihan chord sendiri.", "nav": "tools", "css": ["tools"], "js": ["player", "chord-diagram", "pitch", "practice", "tools"]}-->
+  <main id="main">
+    <h1 class="sr">Alat</h1>
+    <div class="wrap t-tabs" role="tablist" aria-label="Alat">
+      <button type="button" role="tab" id="tab-tuner" data-tab="tuner" aria-controls="tuner-box">Tuner</button>
+      <button type="button" role="tab" id="tab-metronom" data-tab="metronom" aria-controls="metronom-box">Metronom</button>
+      <button type="button" role="tab" id="tab-chord" data-tab="chord" aria-controls="chord-box">Chord</button>
+      <button type="button" role="tab" id="tab-latihan" data-tab="latihan" aria-controls="latihan-box">Latihan</button>
+    </div>
+
+    <section class="t-panel" id="tuner-box" role="tabpanel" aria-labelledby="tab-tuner" hidden>
+      <div class="tn-stage" id="tn-stage" data-state="idle">
+        <div class="tn-cut" aria-hidden="true"><i class="tn-a"></i><i class="tn-rule"></i><i class="tn-blade" id="tn-blade"></i><i class="tn-b"></i></div>
+        <p class="tn-note" id="tn-note" aria-hidden="true"></p>
+        <p class="tn-hz" id="tn-hz" aria-hidden="true"></p>
+        <p class="tn-cents" id="tn-cents" aria-hidden="true"></p>
+        <div class="tn-say">
+          <p id="tn-say" role="status"></p>
+          <button type="button" class="t-go cut" id="tn-mic">Nyalakan mikrofon</button>
+        </div>
+      </div>
+      <div class="wrap">
+        <div class="tn-strings" id="tn-strings" role="group" aria-label="Senar"></div>
+        <div class="t-bar">
+          <button type="button" class="t-choice" id="tn-tuning" aria-haspopup="dialog"></button>
+          <div class="t-step" role="group" aria-label="Nada acuan A4"><button type="button" id="a4-down" aria-label="Turunkan A4">−</button><output id="a4"></output><button type="button" id="a4-up" aria-label="Naikkan A4">+</button></div>
+          <button type="button" class="link" id="tn-auto" hidden>Kenali senarnya otomatis</button>
+          <button type="button" class="link" id="tn-off" hidden>Matikan mikrofon</button>
+          <p class="muted small">Suaranya diolah di perangkat ini saja dan tidak disimpan.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="t-panel" id="metronom-box" role="tabpanel" aria-labelledby="tab-metronom" hidden>
+      <div class="wrap mt">
+        <div class="mt-beats" id="mt-beats" role="group" aria-label="Ketukan dalam satu bar"></div>
+        <div class="mt-mid">
+          <button type="button" class="mt-pm" id="bpm-down" aria-label="Lebih pelan">−</button>
+          <p class="mt-bpm"><output id="bpm" aria-live="off"></output><span>BPM</span></p>
+          <button type="button" class="mt-pm" id="bpm-up" aria-label="Lebih cepat">+</button>
+        </div>
+        <input type="range" class="mt-range" id="bpm-range" min="30" max="260" step="1" aria-label="Tempo" />
+        <div class="mt-go">
+          <button type="button" class="t-go cut" id="mt-play">Mulai</button>
+          <button type="button" class="t-tap" id="mt-tap">Ketuk temponya</button>
+        </div>
+        <div class="mt-opts">
+          <div class="t-pick"><b id="l-beats">Ketukan per bar</b><div class="t-seg" id="mt-count" role="group" aria-labelledby="l-beats"></div></div>
+          <div class="t-pick"><b id="l-sub">Bunyi per ketukan</b><div class="t-seg" id="mt-sub" role="group" aria-labelledby="l-sub"></div></div>
+          <div class="t-pick"><b id="l-stop">Berhenti setelah</b><div class="t-seg" id="mt-stop" role="group" aria-labelledby="l-stop"></div></div>
+        </div>
+        <p class="muted small"><span id="mt-left" role="status"></span> <span>Ketuk balok di atas untuk mengeraskan atau mematikan satu ketukan.</span> <span class="only-mouse">Di keyboard, spasi untuk mulai, panah untuk tempo, T untuk mengetuk.</span></p>
+      </div>
+    </section>
+
+    <section class="t-panel" id="chord-box" role="tabpanel" aria-labelledby="tab-chord" hidden>
+      <div class="wrap">
+        <div class="t-bar ch-bar">
+          <div class="t-seg" id="ch-way" role="group" aria-label="Cara mencari"></div>
+          <div class="t-seg" id="ch-instrument" role="group" aria-label="Alat musik"></div>
+          <button type="button" class="t-choice" id="ch-tuning" aria-haspopup="dialog"></button>
+          <button type="button" class="t-flag" id="ch-left" aria-pressed="false">Kidal</button>
+        </div>
+        <div class="ch" id="ch-find">
+          <div class="ch-show">
+            <div class="ch-head"><h2 class="ch-name" id="ch-name"></h2><p class="ch-tones" id="ch-tones"></p></div>
+            <div class="ch-pic" id="ch-pic"></div>
+            <button type="button" class="t-go cut" id="ch-play">Bunyikan</button>
+          </div>
+          <div class="ch-side">
+            <div class="ch-grid roots" id="ch-roots" role="group" aria-label="Nada dasar"></div>
+            <div class="ch-grid kinds" id="ch-kinds" role="group" aria-label="Jenis chord"></div>
+            <div class="ch-shapes" id="ch-shapes" role="group" aria-label="Bentuk lain"></div>
+          </div>
+        </div>
+        <div class="rv" id="ch-name-it" hidden>
+          <div class="rv-top">
+            <p class="rv-name" id="rv-name" role="status"></p>
+            <div class="rv-more"><p id="rv-tones"></p><p id="rv-also"></p></div>
+            <div class="rv-do"><button type="button" class="t-go cut" id="rv-play">Bunyikan</button><button type="button" class="link" id="rv-clear">Kosongkan</button></div>
+          </div>
+          <div class="rv-board" id="rv-board" role="group" aria-label="Papan fret"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="t-panel" id="latihan-box" role="tabpanel" aria-labelledby="tab-latihan" hidden>
+      <div class="wrap lt">
+        <form class="ask" id="lt-form">
+          <input id="lt-text" aria-label="Tulis chordnya" placeholder="Tulis chordnya, misalnya C G Am F" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="lt-hint" />
+          <button class="btn" id="lt-go">Mainkan</button>
+        </form>
+        <p class="lt-hint" id="lt-hint" role="status"></p>
+        <ol class="lt-bars" id="lt-bars"></ol>
+        <div class="lt-edit" id="lt-edit">
+          <button type="button" class="link" id="lt-left">Geser ke kiri</button>
+          <button type="button" class="link" id="lt-right">Geser ke kanan</button>
+          <button type="button" class="link" id="lt-drop">Hapus</button>
+          <button type="button" class="link" id="lt-clear">Mulai dari kosong</button>
+        </div>
+        <div class="lt-add">
+          <b id="lt-key"></b>
+          <div class="ch-grid family" id="lt-family" role="group" aria-labelledby="lt-key"></div>
+        </div>
+        <div class="t-bar">
+          <div class="t-step" role="group" aria-label="Tempo"><button type="button" id="lt-slow" aria-label="Lebih pelan">−</button><output id="lt-bpm"></output><button type="button" id="lt-fast" aria-label="Lebih cepat">+</button></div>
+          <div class="t-pick"><b id="l-size">Ketukan per bar</b><div class="t-seg" id="lt-size" role="group" aria-labelledby="l-size"></div></div>
+          <button type="button" class="link" id="lt-copy">Salin tautannya</button>
+        </div>
+        <h2 class="lt-ready">Yang sudah jadi</h2>
+        <ul class="songs" id="lt-list"></ul>
+      </div>
+    </section>
+
+    <dialog id="t-dialog" aria-labelledby="t-dialog-name">
+      <div class="dlg">
+        <div class="dlg-head"><h2 id="t-dialog-name">Steman</h2><button type="button" class="link" id="t-dialog-close">Tutup</button></div>
+        <div class="t-list" id="t-dialog-list"></div>
+      </div>
+    </dialog>
+  </main>

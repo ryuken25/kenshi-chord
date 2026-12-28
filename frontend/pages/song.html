@@ -1,0 +1,174 @@
+<!--{"title": "Lembar chord, Kenshi Chord", "description": "Lembar chord yang jalan bareng lagunya.", "many": true, "css": ["song"], "js": ["titles", "sheet", "player", "align", "chord-diagram", "arrange", "practice", "sections", "fix", "song"]}-->
+  <main class="song-page" id="main">
+    <div class="wrap song-head">
+      <nav class="gig" id="gig" aria-label="Daftar main" hidden></nav>
+      <div class="name-row"><h1 id="title">Memuat lagu</h1><span id="fav"></span></div>
+      <p class="artist" id="artist"></p>
+      <div class="facts-row" id="head-row" hidden>
+        <p class="facts" id="meta"></p>
+        <div class="acts"><button class="link" type="button" id="open-lyrics">Lirik</button><button class="link" type="button" id="open-lists">Masukkan daftar</button><button class="link" type="button" id="open-stage">Panggung</button></div>
+      </div>
+      <div class="notice" id="notice" hidden>
+        <p id="notice-text"></p>
+        <button class="link" type="button" data-find>Pilih file</button>
+      </div>
+      <div class="notice" id="sync" hidden>
+        <p id="sync-text"></p>
+        <button class="link" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button>
+      </div>
+      <input type="file" id="fit-file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac,.aac" aria-label="File lagu untuk mencocokkan lirik" hidden />
+    </div>
+    <div class="now" id="now" role="group" aria-label="Chord sekarang dan berikutnya" hidden></div>
+    <div class="wrap layout" id="layout" hidden>
+      <article class="sheet" id="sheet" aria-label="Lembar chord"></article>
+      <aside class="side" aria-label="Bentuk chord">
+        <div class="yt" id="yt-box" hidden></div>
+        <div class="tabs" id="instrument" role="group" aria-label="Alat musik">
+          <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
+        </div>
+        <div class="shapes" id="shapes"></div>
+        <p class="credit" id="credit"></p>
+      </aside>
+    </div>
+  </main>
+
+  <div class="dock" id="dock" hidden>
+    <button class="back-now" type="button" id="back-now" hidden>Ke baris sekarang</button>
+    <div class="wrap">
+      <button class="play" id="play" type="button" aria-label="Mainkan"></button>
+      <div class="seek">
+        <div class="track" id="seek-track">
+          <div class="letters" id="letters" aria-hidden="true"></div>
+          <div class="pic rest" id="strip-rest"></div>
+          <div class="pic gone" id="strip-gone"></div>
+          <input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Posisi lagu" />
+        </div>
+        <p class="time"><span id="t-now">0:00</span><span id="t-end">0:00</span></p>
+      </div>
+      <div class="tools">
+        <div class="turn" id="tr" role="group" aria-label="Nada">
+          <span aria-hidden="true">Nada</span><button type="button" id="tr-down" aria-label="Turun setengah nada">−</button><output id="tr-val">0</output><button type="button" id="tr-up" aria-label="Naik setengah nada">+</button>
+        </div>
+        <div class="turn" id="bpm" role="group" aria-label="Tempo">
+          <span aria-hidden="true">Tempo</span><button type="button" id="rate-down" aria-label="Lebih pelan">−</button><output id="rate-val">100%</output><button type="button" id="rate-up" aria-label="Lebih cepat">+</button>
+        </div>
+        <button class="word" type="button" id="open-mode" aria-haspopup="dialog"><b id="mode-now"></b><span class="mode-word">Mode</span></button>
+        <button class="word" type="button" id="loop">Ulangi</button>
+        <button class="word" type="button" id="open-settings" aria-haspopup="dialog">Atur</button>
+      </div>
+      <div class="stage-tools">
+        <button class="word" type="button" id="line-prev">Mundur</button>
+        <button class="word" type="button" id="line-next">Maju</button>
+        <button class="word" type="button" id="stage-out">Keluar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="card" role="dialog" aria-labelledby="card-name" hidden>
+    <div class="card-head"><h2 id="card-name"></h2><button class="link" type="button" id="card-close">Tutup</button></div>
+    <p class="muted small" id="card-full"></p>
+    <div class="tabs" id="card-instrument" role="group" aria-label="Alat musik">
+      <button type="button" data-v="guitar">Gitar</button><button type="button" data-v="ukulele">Ukulele</button><button type="button" data-v="piano">Piano</button>
+    </div>
+    <div class="card-pic" id="card-pic"></div>
+    <div class="card-turn">
+      <button type="button" id="card-prev" aria-label="Bentuk sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="card-count" aria-live="polite"></span>
+      <button type="button" id="card-next" aria-label="Bentuk berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="card-acts"><button class="link" type="button" id="card-play">Dengar</button><button class="link" type="button" id="card-fix">Betulkan chord</button></div>
+  </div>
+
+  <section class="tap" id="tap" aria-label="Ketuk waktu lirik" hidden>
+    <div class="wrap">
+      <p class="tap-info"><span id="tap-count"></span><span class="only-mouse">Bisa juga pakai spasi</span></p>
+      <p class="tap-now" id="tap-now" aria-live="polite"></p>
+      <p class="tap-next" id="tap-next"></p>
+      <button class="btn btn-main tap-hit" type="button" id="tap-hit">Mulai</button>
+      <div class="row"><button class="btn" type="button" id="tap-back">Ulangi baris terakhir</button><button class="btn" type="button" id="tap-save">Simpan</button><button class="btn" type="button" id="tap-stop">Batal</button></div>
+    </div>
+  </section>
+
+  <dialog id="part" aria-labelledby="part-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="part-h"></h2><button class="link" type="button" data-close>Tutup</button></div>
+      <div class="pick" id="part-acts"><button type="button" id="part-play">Main dari sini</button><button type="button" id="part-loop">Ulangi bagian ini</button></div>
+      <form id="part-form" class="opts" novalidate>
+        <label class="field">Catatan <textarea id="part-note" rows="2" maxlength="200" placeholder="Misalnya petik pelan, masuk setelah drum"></textarea></label>
+        <div class="row"><button class="btn">Simpan catatan</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="lists" aria-labelledby="lists-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="lists-h">Masukkan daftar</h2><button class="link" type="button" data-close>Tutup</button></div>
+      <div class="pick" id="list-pick"></div>
+      <form id="list-form" class="ask" novalidate><input id="list-name" maxlength="60" aria-label="Nama daftar baru" placeholder="Nama daftar baru" /><button class="btn btn-main">Buat</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="fix" aria-labelledby="fix-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="fix-h">Betulkan chord</h2><button class="link" type="button" data-close>Tutup</button></div>
+      <div class="fix-now"><p><s id="fix-old"></s> <b id="fix-new" aria-live="polite"></b></p><div id="fix-pic"></div></div>
+      <label class="field">Tulis chordnya <input id="fix-text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+      <p class="error" id="fix-error" role="alert" hidden></p>
+      <div class="keys" id="fix-root" role="group" aria-label="Nada dasar"></div>
+      <div class="keys" id="fix-kind" role="group" aria-label="Jenis chord"></div>
+      <p class="small muted" id="fix-where"></p>
+      <div class="row"><button class="btn btn-main" type="button" id="fix-one">Di sini saja</button><button class="btn" type="button" id="fix-all"></button></div>
+      <button class="link" type="button" id="fix-undo" hidden>Kembalikan semua chord asli</button>
+    </div>
+  </dialog>
+
+  <dialog id="mode" aria-labelledby="mode-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="mode-h">Mode main</h2><button class="link" type="button" data-close>Tutup</button></div>
+      <div class="pick" id="mode-list"></div>
+      <div class="opts" id="mode-extra"></div>
+    </div>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="settings-h">Atur</h2><button class="link" type="button" data-close>Tutup</button></div>
+      <div class="groups" id="opts"></div>
+      <div id="owner" class="group" hidden>
+        <h3>Data lagu</h3>
+        <form id="edit" class="opts" novalidate>
+          <label class="field">Judul lagu <input id="e-title" maxlength="200" /></label>
+          <label class="field">Penyanyi <input id="e-artist" maxlength="200" /></label>
+          <label class="field">Link YouTube <input id="e-yt" type="url" inputmode="url" placeholder="https://youtu.be/..." /><small>Videonya dipakai sebagai pemutar untuk orang lain.</small></label>
+          <p class="error" id="edit-error" role="alert" hidden></p>
+          <div class="row"><button class="btn btn-main">Simpan perubahan</button><button class="btn" type="button" id="delete">Hapus lagu</button></div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="lyrics" aria-labelledby="lyrics-h">
+    <div class="dlg">
+      <div class="dlg-head"><h2 id="lyrics-h">Lirik</h2><button class="link" type="button" data-close>Tutup</button></div>
+      <form id="lyric-form" class="opts" novalidate>
+        <label class="field">Judul <input id="l-title" maxlength="200" /></label>
+        <label class="field">Penyanyi <input id="l-artist" maxlength="200" /></label>
+        <button class="btn">Cari lirik</button>
+      </form>
+      <p class="muted" id="lyric-status" role="status"></p>
+      <div id="l-sync" class="stack" hidden>
+        <p class="small">Liriknya meleset? Pilih file lagunya, nanti dipaskan otomatis.</p>
+        <div class="row"><button class="btn" type="button" data-fit>Pilih file lagunya</button><button class="link" type="button" data-pin>Paskan sendiri</button></div>
+      </div>
+      <div class="pick" id="lyric-list"></div>
+      <details id="l-own">
+        <summary>Tulis atau tempel lirik sendiri</summary>
+        <form id="own-form" class="opts" novalidate>
+          <label class="field"><span class="sr">Teks lirik</span><textarea id="l-text" rows="8" placeholder="Satu baris lirik per baris"></textarea></label>
+          <p class="muted small" id="l-where"></p>
+          <div class="row"><button class="btn">Simpan lirik</button></div>
+        </form>
+      </details>
+      <button class="btn" type="button" id="l-tap" hidden>Ketuk waktu tiap baris</button>
+    </div>
+  </dialog>

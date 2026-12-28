@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 const chord = require("../js/chord-utils.js");
 const diagram = require("../js/chord-diagram.js");
 const sheet = require("../js/sheet.js");
@@ -227,4 +229,16 @@ test("asal versi lirik dikenali dari tanda waktu yang disalin", () => {
   assert.ok(align.origin(list, list[1]) <= 175);
   assert.equal(align.language("달려 지금"), "korean");
   assert.equal(align.language("aku ingin kau tahu yang di hati"), "indonesian");
+});
+
+test("petikan senar tidak menyimpan simpangan tetap", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "js", "player.js"), "utf8");
+  const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
+  const string = new Function("resonate", "level", "return {" + cut("    string(n, {", "    /** Senar piano").trim() + "}.string")(() => {}, (out) => out);
+  const ctx = { sampleRate: 44100, createBuffer: (_, n) => ({ getChannelData: () => new Float32Array(n) }) };
+  for (const n of [40, 64, 76, 88]) for (let i = 0; i < 10; i++) {
+    const out = string.call({ ctx }, n, { bright: 0.5, sustain: 3, body: [] }).subarray(4000, 8000);
+    const mean = out.reduce((a, b) => a + b, 0) / out.length;
+    assert.ok(Math.abs(mean) < 0.01, n + " " + mean);
+  }
 });

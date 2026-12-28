@@ -1,0 +1,42 @@
+<!--{"title": "Kenshi Chord, cari chord dari YouTube atau file lagu", "description": "Tempel link YouTube atau pilih file lagu, lalu Kenshi Chord menuliskan chord, ketukan, dan liriknya. Semua dihitung di perangkatmu.", "css": ["home"], "js": ["practice", "search", "home"]}-->
+  <main id="main">
+    <section class="hero">
+      <div class="field-cut">
+        <img class="armor" src="/assets/zirah-atas.webp" srcset="/assets/zirah-atas-sm.webp 520w, /assets/zirah-atas.webp 960w" sizes="(max-width: 620px) 250px, (max-width: 1670px) 36.5vw, 610px" alt="Zirah samurai dari abad ke-14, helmnya kosong dan bertanduk panjang" width="960" height="1260" fetchpriority="high" />
+      </div>
+      <div class="wrap hero-in">
+        <h1>Mau main lagu apa?</h1>
+        <form class="ask" id="ask" role="search" action="/library.html" novalidate>
+          <input type="text" id="ask-text" name="q" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="300" aria-label="Judul, penyanyi, atau link YouTube" placeholder="Judul, penyanyi, atau link" />
+          <button class="btn">Cari</button>
+        </form>
+        <p class="ways"><span>Lagunya belum ada?</span> <button type="button" class="link" data-find="file">Pilih file lagunya</button> <button type="button" class="link" data-find="mic">Dengarkan lewat mikrofon</button></p>
+      </div>
+      <img class="sword" src="/assets/katana.webp" srcset="/assets/katana-sm.webp 800w, /assets/katana.webp 1400w" sizes="(max-width: 1800px) 100vw, 1800px" alt="Katana di dalam sarung hitam" width="1400" height="163" />
+    </section>
+
+    <div class="wrap home">
+      <section class="section" id="go-on" hidden>
+        <div class="section-head"><h2>Lanjut main</h2><a href="/mine.html">Punyamu</a></div>
+        <ul class="songs" id="go-on-list"></ul>
+      </section>
+      <section class="section" id="favs" hidden>
+        <div class="section-head"><h2>Favoritmu</h2><a href="/mine.html">Lihat semua</a></div>
+        <ul class="songs" id="favs-list"></ul>
+      </section>
+      <section class="section">
+        <div class="section-head"><h2>Baru masuk</h2><a href="/library.html">Lihat semua</a></div>
+        <ul class="songs" id="recent" aria-busy="true"><li class="ghost"><span class="sr">Memuat koleksi</span></li><li class="ghost"></li><li class="ghost"></li><li class="ghost"></li><li class="ghost"></li></ul>
+      </section>
+      <div class="pair">
+        <section class="section" id="who">
+          <div class="section-head"><h2>Penyanyi</h2></div>
+          <ul class="names" id="names"></ul>
+        </section>
+        <section class="section">
+          <div class="section-head"><h2>Latihan</h2><a href="/tools.html#latihan">Buat sendiri</a></div>
+          <ul class="loops" id="practice"></ul>
+        </section>
+      </div>
+    </div>
+  </main>

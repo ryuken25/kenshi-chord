@@ -1,0 +1,40 @@
+/* KENSHICHORD, koleksi */
+.search { margin-top: 1.6rem; }
+.search input { appearance: none; min-height: 64px; padding: 0; border: 0; border-bottom: 3px solid var(--ink); background: none; font-size: clamp(1.25rem, 3vw, 1.8rem); font-weight: 700; }
+.search input:focus-visible { outline-offset: 4px; }
+.about { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.6rem; margin-top: .6rem; color: var(--ink-2); }
+.about a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 700; }
+
+.sift { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2.4rem; padding: .7rem 0; }
+.sift p { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sift p a { display: inline-block; padding: .6rem 0 .6rem .7rem; color: var(--ink); font-weight: 700; }
+/* Pilihan berupa teks. Garis miringnya menandai yang sedang dipakai. */
+.picks { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.picks button { position: relative; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink-2); font-weight: 700; }
+.picks button::after { content: ""; position: absolute; inset: auto 0 6px; height: 4px; background: currentColor; transform: skewX(-20deg) scaleX(0); transform-origin: 0 50%; transition: transform .16s; }
+.picks [aria-pressed="true"] { color: var(--ink); }
+.picks [aria-pressed="true"]::after { background: var(--chord); transform: skewX(-20deg); }
+@media (hover: hover) { .picks button:hover { color: var(--ink); } .picks button:hover::after { transform: skewX(-20deg); } }
+
+/* Baris kosong setinggi baris sungguhan, supaya halamannya tidak meloncat */
+.wait .song-row { pointer-events: none; }
+.wait b, .wait .by, .wait .facts { color: transparent; }
+.wait b span, .wait .by span { background: var(--rest-2); }
+.wait .facts strong { color: transparent; background: var(--rest-2); }
+.wait .strip path { fill: var(--rest-2); }
+.songs[aria-busy="true"]:not(:has(.wait)) { opacity: .55; }
+.after { padding: 1.4rem 0; }
+.none { display: grid; justify-items: start; gap: .3rem 1rem; padding: 2rem 0; }
+.none b { font: 400 clamp(1.3rem, 3vw, 1.9rem)/1.15 var(--big); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.none .btn-main { margin-top: .8rem; }
+
+.names { columns: 15rem; column-gap: 2.5rem; border-top: 3px solid var(--ink); padding-top: .4rem; }
+.names li { break-inside: avoid; }
+.names a { display: flex; align-items: baseline; gap: .6rem; min-height: 46px; padding: .7rem 0; line-height: 1.3; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.names a span { font: 700 1.15rem/1 var(--name); color: var(--chord); }
+@media (hover: hover) { .names a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+
+@media (max-width: 760px) {
+  .sift { gap: 0 1.6rem; }
+  .sift p { margin-left: 0; width: 100%; }
+}

@@ -62,9 +62,8 @@
       : { count: down.length, barre: null };
   }
 
-  function search(name, instrument) {
-    const c = chord.parse(name);
-    const { tuning, minStrings, rootBass } = INSTRUMENTS[instrument];
+  function search(c, instrument, tuning) {
+    const { minStrings, rootBass } = INSTRUMENTS[instrument];
     const tones = chord.TONES[c.quality].map((t) => (t + c.root) % 12);
     // Kuint boleh hilang kalau chordnya empat nada
     const needed = tones.filter((_, i) => !(tones.length === 4 && chord.TONES[c.quality][i] === 7));
@@ -112,14 +111,26 @@
     }
   }
 
+  const view = { left: false };
   const memo = new Map();
   const low = (frets) => { const down = frets.filter((f) => f > 0); return down.length ? Math.min(...down) : 0; };
 
-  /** Semua posisi yang enak dimainkan. Yang pertama adalah yang paling umum. */
-  function shapes(name, instrument) {
-    const c = chord.parse(name);
+  /**
+   * Semua posisi yang enak dimainkan. Yang pertama adalah yang paling umum.
+   * @param {number[]} [tuning] nada senar kosong, kalau stemannya bukan yang standar
+   */
+  function shapes(name, instrument, tuning) {
+    let c = chord.parse(name);
     if (!c) return [];
-    const id = instrument + c.root + ":" + c.quality;
+    let strings = instrument === "piano" ? null : INSTRUMENTS[instrument].tuning;
+    let usual = true;
+    if (tuning && strings) {
+      const gap = tuning[0] - strings[0];
+      // Semua senar turun sama jauh, jadi bentuk jarinya tetap bentuk yang biasa
+      if (tuning.length === strings.length && tuning.every((n, i) => n - strings[i] === gap)) c = { root: chord.mod12(c.root - gap), quality: c.quality };
+      else { strings = tuning; usual = false; }
+    }
+    const id = [instrument, c.root, c.quality, usual ? "" : tuning].join(":");
     if (memo.has(id)) return memo.get(id);
     let list;
     if (instrument === "piano") {
@@ -129,10 +140,11 @@
         return keys[0] >= 12 ? keys.map((x) => x - 12) : keys;
       }).filter((keys) => keys[keys.length - 1] < 24);
     } else {
-      const found = search(name, instrument);
-      const known = COMMON[instrument][chord.SHARP[c.root] + c.quality];
-      const barre = instrument === "guitar" ? movable(c) : [];
-      const first = known ? [...known].map((x) => (x === "x" ? null : +x)) : (barre[0] && low(barre[0]) <= 8 ? barre[0] : [...found].sort((a, b) => a.cost - b.cost)[0].frets);
+      const found = search(c, instrument, strings);
+      const known = usual && COMMON[instrument][chord.SHARP[c.root] + c.quality];
+      const barre = usual && instrument === "guitar" ? movable(c) : [];
+      if (!known && !barre.length && !found.length) { memo.set(id, []); return []; }
+      const first = known ? [...known].map((x) => (x === "x" ? null : +x)) : (barre[0] && low(barre[0]) <= 8 ? barre[0] : !found.length ? barre[0] : [...found].sort((a, b) => a.cost - b.cost)[0].frets);
       list = [first];
       // Senar kosong di tengah posisi tinggi sulit dimainkan, jadi dilewati
       const rest = found.map((x) => x.frets).filter((f) => low(f) < 4 || !f.includes(0));
@@ -145,15 +157,15 @@
     memo.set(id, list);
     return list;
   }
-  const pickShape = (name, instrument, k) => { const list = shapes(name, instrument); return list[k || 0] || list[0] || null; };
+  const pickShape = (name, instrument, k, tuning) => { const list = shapes(name, instrument, tuning); return list[k || 0] || list[0] || null; };
   const fretsFor = (name, instrument, k) => pickShape(name, instrument, k);
 
   /** Nomor MIDI dari bentuk yang digambar, jadi yang terdengar sama dengan yang dilihat. */
-  function notes(name, instrument, k) {
-    const shape = pickShape(name, instrument, k);
+  function notes(name, instrument, k, strings) {
+    const shape = pickShape(name, instrument, k, strings);
     if (!shape) return [];
     if (instrument === "piano") return [shape[0] + 36, ...shape.map((x) => x + 48)];
-    const { tuning } = INSTRUMENTS[instrument];
+    const tuning = strings || INSTRUMENTS[instrument].tuning;
     return shape.map((f, s) => (f === null ? null : tuning[s] + f)).filter((x) => x !== null);
   }
 
@@ -168,8 +180,8 @@
     return out;
   }
 
-  function fretboard(name, instrument, k) {
-    const frets = fretsFor(name, instrument, k);
+  function fretboard(name, instrument, k, tuning) {
+    const frets = pickShape(name, instrument, k, tuning);
     if (!frets) return "";
     const n = frets.length;
     const down = frets.filter((f) => f > 0);
@@ -180,18 +192,19 @@
     const row = 17;
     const x0 = 20;
     const y0 = 20;
-    const x = (s) => x0 + s * gap;
+    // Kidal: senarnya dibalik, seperti melihat gitarnya sendiri
+    const x = (s) => x0 + (view.left ? n - 1 - s : s) * gap;
     const y = (f) => y0 + (f - base + 0.5) * row;
-    const w = x(n - 1) + 14;
+    const w = x0 + (n - 1) * gap + 14;
     const h = y0 + rows * row + 6;
     let g = "";
-    for (let r = 0; r <= rows; r++) g += `<path d="M${x0} ${y0 + r * row}H${x(n - 1)}" ${r === 0 && base === 1 ? 'stroke-width="3.5"' : ""}/>`;
+    for (let r = 0; r <= rows; r++) g += `<path d="M${x0} ${y0 + r * row}H${x0 + (n - 1) * gap}" ${r === 0 && base === 1 ? 'stroke-width="3.5"' : ""}/>`;
     for (let s = 0; s < n; s++) g += `<path d="M${x(s)} ${y0}V${y0 + rows * row}"/>`;
     let marks = "";
     const { barre } = fingersOf(frets);
     const finger = fingering(frets, barre);
     const digit = (cx, cy, v) => `<text class="dg-finger" x="${cx}" y="${cy + 3}">${v}</text>`;
-    if (barre) marks += `<rect class="dg-dot" x="${x(barre.from) - 5.5}" y="${y(barre.fret) - 5.5}" width="${(barre.to - barre.from) * gap + 11}" height="11" rx="5.5"/>` + digit((x(barre.from) + x(barre.to)) / 2, y(barre.fret), 1);
+    if (barre) marks += `<rect class="dg-dot" x="${Math.min(x(barre.from), x(barre.to)) - 5.5}" y="${y(barre.fret) - 5.5}" width="${(barre.to - barre.from) * gap + 11}" height="11" rx="5.5"/>` + digit((x(barre.from) + x(barre.to)) / 2, y(barre.fret), 1);
     frets.forEach((f, s) => {
       if (f === null) marks += `<text x="${x(s)}" y="12" class="dg-top">×</text>`;
       else if (f === 0) marks += `<circle class="dg-open" cx="${x(s)}" cy="9" r="3.6"/>`;
@@ -226,7 +239,60 @@
     return `<svg class="diagram piano" viewBox="0 0 156 58" width="156" height="58" role="img" aria-label="${esc(name)} di piano, ${shape.map((n) => chord.SHARP[n % 12]).join(" ")}">${w}${b}${label}</svg>`;
   }
 
-  const render = (name, instrument, k) => (instrument === "piano" ? keyboard(name, k) : fretboard(name, instrument, k));
+  const render = (name, instrument, k, tuning) => (instrument === "piano" ? keyboard(name, k) : fretboard(name, instrument, k, tuning));
 
-  return { INSTRUMENTS, shapes, notes, fretsFor, render };
+  /* ---------- Dari nada ke nama chord ---------- */
+  const NATURAL = [["C", 0], ["D", 2], ["E", 4], ["F", 5], ["G", 7], ["A", 9], ["B", 11]];
+  const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  // Nada ke-n semitone itu huruf ke berapa dari nada dasarnya
+  const LETTER = [0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6];
+
+  /** Tulis nada sesuai chordnya, jadi E berisi G# dan Cm berisi Eb. */
+  function spell(rootName, semitones) {
+    const step = LETTER[chord.mod12(semitones)];
+    const pc = chord.mod12(chord.noteToIdx(rootName) + semitones);
+    const [letter, base] = NATURAL[(NATURAL.findIndex(([l]) => l === rootName[0]) + step) % 7];
+    const off = chord.mod12(pc - base + 6) - 6;
+    return off === 0 ? letter : off === 1 ? letter + "#" : off === -1 ? letter + "b" : ROOTS[pc];
+  }
+  const rootName = (pc, quality) => (pc === 8 && /^(m(?!aj)|dim)/.test(quality) ? "G#" : ROOTS[pc]);
+
+  // Yang lebih umum disebut lebih dulu kalau nadanya persis sama
+  const RANK = ["", "m", "7", "m7", "maj7", "sus4", "sus2", "6", "m6", "dim", "aug", "m7b5", "dim7", "mM7"];
+
+  /**
+   * Nama chord dari nada yang berbunyi, yang paling cocok dulu.
+   * Nada terendah yang bukan nada dasar ditulis setelah garis miring.
+   * @param {number[]} midis nomor MIDI, urutan bebas
+   * @returns {Array<{ name, root, quality, bass }>} name memakai # dan b
+   */
+  function identify(midis) {
+    if (!midis.length) return [];
+    const bass = Math.min(...midis) % 12;
+    const set = new Set(midis.map((n) => n % 12));
+    const same = (tones, have) => tones.length === have.size && tones.every((t) => have.has(t));
+    const out = [];
+    const add = (root, quality, score) => {
+      const r = rootName(root, quality);
+      out.push({ name: r + quality + (root === bass ? "" : "/" + spell(r, bass - root)), root, quality, bass, score: score + RANK.indexOf(quality) / 100 });
+    };
+    const rest = new Set([...set].filter((x) => x !== bass));
+    for (let root = 0; root < 12; root++) {
+      const away = root === bass ? 0 : 2;
+      if (same([root, (root + 7) % 12], set)) add(root, "5", away);
+      for (const quality of RANK) {
+        const tones = chord.TONES[quality].map((t) => (t + root) % 12);
+        if (same(tones, set)) add(root, quality, away);
+        // Kuint boleh tidak dibunyikan. C6 tanpa kuint juga Am/C, jadi yang 6 di belakang
+        else if (tones.length === 4 && chord.TONES[quality].includes(7) && same(tones.filter((t) => t !== (root + 7) % 12), set)) add(root, quality, away + (quality.endsWith("6") ? 2.4 : 1));
+        // Triad biasa dengan bas dari luar chordnya, misalnya C/D
+        else if (tones.length === 3 && root !== bass && !tones.includes(bass) && same(tones, rest)) add(root, quality, 2.5);
+      }
+    }
+    // C/A itu Am7. Nama bas luar cuma perlu kalau tidak ada nama utuhnya
+    const whole = out.some((x) => x.score < 2.5);
+    return out.filter((x) => !whole || x.score < 2.5 || x.score >= 3).sort((a, b) => a.score - b.score).map(({ score, ...x }) => x);
+  }
+
+  return { INSTRUMENTS, ROOTS, view, shapes, notes, fretsFor, render, spell, identify };
 });

@@ -1,0 +1,100 @@
+/* KENSHICHORD, Punyamu. Pilihan teksnya (.picks) ada di library.css */
+.page-mine .tabs { margin-top: 1.3rem; border-bottom: 3px solid var(--ink); }
+.page-mine .tabs a { position: relative; min-height: 48px; margin: 0; border: 0; font-size: 1.06rem; }
+.page-mine .tabs a::after { content: ""; position: absolute; inset: auto 0 0; height: 7px; background: var(--chord); transform: skewX(-20deg) scaleX(0); transform-origin: 0 50%; transition: transform .16s; }
+.page-mine .tabs [aria-current]::after { transform: skewX(-20deg); }
+#view { padding-top: 1.4rem; }
+#view > .songs:first-child, .sum + .songs { border-top: 0; }
+.sum { color: var(--ink-2); font-weight: 700; }
+.favorit .sum + .songs { margin-top: -.3rem; }
+.lead { max-width: 44rem; padding: 1rem 0 1.4rem; }
+.lead p { margin-top: .5rem; color: var(--ink-2); font-size: 1.05rem; }
+.more a, .back { display: inline-flex; align-items: center; min-height: 48px; font-weight: 700; }
+
+/* ---------- Daftar main ---------- */
+.daftar .ask { max-width: 44rem; }
+.sets { margin-top: 1.6rem; border-top: 3px solid var(--ink); }
+.sets li { border-bottom: 1px solid var(--line); }
+.sets a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .3rem 2rem; align-items: end; padding-top: .9rem; text-decoration: none; }
+.sets b { display: block; font: 400 1.5rem/1.15 var(--big); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.sets span { display: block; padding: .15rem 0 .8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.row-pic { display: flex; gap: 14px; height: 48px; }
+.row-pic:empty { display: none; }
+.row-pic div { flex: 1; min-width: 0; }
+.set-head h2 { font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.05; overflow-wrap: anywhere; outline: 0; }
+.set-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; padding: .3rem 0 .8rem; }
+.cut-play { position: relative; isolation: isolate; min-height: 54px; padding: 0 2.9rem 0 1.3rem; border: 0; background: none; font-size: 1.08rem; }
+.cut-play::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--field); clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+.set { counter-reset: n; margin-top: 1.4rem; }
+.set > li { counter-increment: n; padding-left: 3rem; }
+.set > li::before { content: counter(n); position: absolute; left: 0; top: .75rem; font: 700 2.1rem/1 var(--name); color: var(--ink-2); }
+.set .song-row { padding-right: 9.4rem; }
+.acts { position: absolute; right: 0; top: .5rem; display: flex; }
+.acts [aria-disabled="true"] { opacity: .3; cursor: default; }
+.adder { max-width: 44rem; margin-top: 2.6rem; }
+.adder h3 { font: 400 1.3rem/1.2 var(--big); letter-spacing: -.02em; }
+.adder .search { margin-top: .3rem; }
+.adder .search input { min-height: 54px; font-size: 1.15rem; }
+.add button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; align-items: center; width: 100%; min-height: 56px; padding: .5rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; line-height: 1.3; }
+.add b { overflow-wrap: anywhere; }
+.add span { grid-column: 1; color: var(--ink-2); font-size: .94rem; }
+.add i { grid-area: 1 / 2 / 3 / 3; font-style: normal; font-weight: 700; color: var(--chord); }
+
+/* ---------- Riwayat ---------- */
+.week { margin-bottom: 2.4rem; }
+.week ol { margin-top: .7rem; max-width: 44rem; }
+.week li { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); align-items: center; min-height: 34px; color: var(--ink-2); }
+/* Panjangnya menit, 3rem disisakan untuk angkanya */
+.week div { display: flex; align-items: center; gap: .3rem; }
+.week i { flex: none; width: calc((100% - 3rem) * var(--p)); min-width: 16px; height: 24px; background: var(--chord-2); clip-path: polygon(0 0, 100% 0, calc(100% - 24px * var(--cut)) 100%, 0 100%); }
+.week b { color: var(--ink); font: 700 1.45rem/1 var(--name); }
+.week .today { color: var(--ink); font-weight: 700; }
+.week .today i { background: var(--field); }
+.going .facts span:first-of-type { color: var(--ink); font-weight: 700; }
+
+/* ---------- Atur ---------- */
+.atur { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 1.5rem 4rem; align-items: start; }
+#view.atur { display: block; }
+.side { position: sticky; top: 1rem; }
+.try { border-bottom: 3px solid var(--ink); padding-bottom: 1.1rem; }
+.try-line { display: flex; flex-wrap: wrap; gap: 0 1.6rem; font-size: calc(1.2rem * var(--size, 1)); line-height: 1.4; min-height: 6.4rem; align-content: center; }
+.try-line > span { display: grid; align-content: start; }
+.try-line b { font: 700 1.7em/1.1 var(--name); color: var(--chord); }
+.try-line small { font-size: .72em; color: var(--ink-2); }
+.try-pics { display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; align-items: end; min-height: 118px; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 1.5rem; align-items: center; min-height: 60px; border-bottom: 1px solid var(--line); }
+.set-row > div:first-child { padding: .4rem 0; font-weight: 700; line-height: 1.3; }
+.set-row small { display: block; color: var(--ink-2); font-weight: 500; }
+.size { display: flex; align-items: center; margin-left: -.9rem; }
+.size button { width: 44px; height: 48px; padding: 0; border: 0; background: none; font: 700 1.7rem/1 var(--name); }
+.size output { min-width: 3.4em; text-align: center; font: 700 1.35rem/1 var(--name); }
+.data p { max-width: 68ch; }
+.data h2 + p, .data p + p { margin-top: .7rem; }
+.acts-data { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; margin: 1.4rem 0 .7rem; }
+
+@media (max-width: 860px) {
+  .atur { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; }
+  .try { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; }
+  .try-pics .diagram:nth-child(2) { display: none; }
+}
+@media (max-width: 760px) {
+  .page-mine .tabs { gap: 0 1.2rem; }
+  .sets a { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sets span { padding-bottom: .5rem; }
+  .set .song-row { padding-right: 0; }
+  .set > li { padding: 0 0 0 2.2rem; }
+  .set > li::before { font-size: 1.7rem; }
+  .set .song-row > div:first-child > :not(.facts) { padding-right: 0; }
+  .set .acts { position: static; justify-content: flex-end; margin-left: -2.2rem; }
+}
+@media (max-width: 480px) {
+  .set-row { grid-template-columns: minmax(0, 1fr); padding: .5rem 0 .2rem; }
+  .set-row > div:first-child { padding: 0; }
+  .page-mine .tabs { gap: 0 1rem; }
+  .page-mine .tabs a { font-size: 1rem; }
+}
+@media (max-width: 350px) {
+  .page-mine .tabs { flex-wrap: nowrap; gap: 0 .65rem; }
+  .page-mine .tabs a { font-size: .87rem; white-space: nowrap; }
+}

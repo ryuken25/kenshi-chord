@@ -14,7 +14,8 @@
         ...options,
         headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) }
       });
-    } catch (_) {
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
       throw new Error(window.KC.say("Tidak bisa menghubungi server. Cek koneksi internetmu."));
     }
     const data = await res.json().catch(() => null);
@@ -58,7 +59,8 @@
   const api = {
     /** Waktunya dibuat untuk versi yang sama panjangnya dengan lagu ini. */
     fits: (r, duration) => !!r.synced && Math.abs((r.made || r.duration) - duration) <= 4,
-    listSongs: ({ q = "", sort = "", offset = 0 } = {}) => call("/api/songs?" + new URLSearchParams({ q, sort, offset })),
+    listSongs: ({ q = "", sort = "", offset = 0, artist = "", easy = false } = {}, signal) => call("/api/songs?" + new URLSearchParams({ q, sort, offset, ...(artist ? { artist } : {}), ...(easy ? { easy: 1 } : {}) }), { signal }),
+    artists: () => call("/api/artists").then((r) => r.items),
     getSong: (id) => call("/api/songs/" + encodeURIComponent(id), token(id) ? { headers: { "X-Edit-Token": token(id) } } : {}),
     findByHash: (hash) => call("/api/songs?hash=" + hash),
     findByYoutube: (id) => call("/api/songs?youtube=" + encodeURIComponent(id)).then((r) => r.id),
