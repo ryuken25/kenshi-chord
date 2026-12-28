@@ -1,10 +1,11 @@
 /* GET /api/youtube?id= judul dan nama kanal lewat oEmbed resmi YouTube. */
 "use strict";
-const { send, handler, query, HttpError } = require("./_lib/http");
+const { send, handler, query, limit, HttpError } = require("./_lib/http");
 const { YOUTUBE } = require("./_lib/validate");
 
 module.exports = handler({
   async GET(req, res) {
+    limit(req, "youtube", 60);
     const id = query(req).get("id") || "";
     if (!YOUTUBE.test(id)) throw new HttpError(400, "Link YouTube tidak valid");
     const url = "https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id);

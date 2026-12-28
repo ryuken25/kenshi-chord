@@ -10,7 +10,7 @@ const isNum = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >=
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 function text(v, max, name, required) {
-  const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "";
+  const s = typeof v === "string" ? v.toWellFormed().replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "";
   if (required && !s) bad(name + " wajib diisi");
   if (s.length > max) bad(name + " terlalu panjang");
   return s;

@@ -1,17 +1,24 @@
-/* GET  /api/songs?q=&sort=&offset=   daftar lagu
+/* GET  /api/songs?q=&sort=&offset=&artist=&easy=1   daftar lagu
    GET  /api/songs?hash= | ?youtube=  cari lagu yang sudah pernah dianalisis
    POST /api/songs                    simpan hasil analisis baru */
 "use strict";
 const crypto = require("crypto");
 const { sql } = require("../_lib/db");
-const { send, handler, readJson, query, sha, ipHash, HttpError } = require("../_lib/http");
+const { send, handler, readJson, query, sha, ipHash, limit, HttpError } = require("../_lib/http");
 const v = require("../_lib/validate");
+const { fold, indexText } = require("../_lib/search");
+const brief = require("../../js/brief.js");
 
 const PAGE = 48;
 const PER_DAY = 40;
+const EASY = 5;          // "sampai lima chord"
 const LIST = `id, title, artist, duration, bpm, key, time_sig, youtube_id, created_at,
-  (SELECT jsonb_agg(c->1) FROM (SELECT c FROM jsonb_array_elements(analysis->'chords') WITH ORDINALITY t(c, n)
-   WHERE c->>1 <> 'N' ORDER BY n LIMIT 6) s) AS preview`;
+  analysis->'chords' AS chords, jsonb_array_length(analysis->'beats') AS beats`;
+
+/** Chord lengkap tidak ikut dikirim, cukup siluetnya. */
+function short({ chords, beats, ...song }) {
+  return { ...song, ...brief.make({ key: song.key, chords, beats }) };
+}
 
 function newId() {
   const abc = "abcdefghijkmnpqrstuvwxyz23456789";
@@ -28,18 +35,89 @@ async function list(req, res) {
     const rows = await sql().query("SELECT id FROM songs WHERE youtube_id = $1 ORDER BY created_at LIMIT 1", [v.youtubeId(q.get("youtube"))]);
     return send(res, 200, { id: rows[0] ? rows[0].id : null });
   }
+  limit(req, "cari", 240);
   const text = v.text(q.get("q"), 100, "Pencarian");
-  const like = "%" + text.replace(/[\\%_]/g, "\\$&") + "%";
+  const artist = v.text(q.get("artist"), 200, "Penyanyi");
   const offset = Math.max(0, Math.min(100000, parseInt(q.get("offset"), 10) || 0));
-  const order = q.get("sort") === "judul" ? "lower(title), id" : q.get("sort") === "tempo" ? "bpm NULLS LAST, id" : "created_at DESC, id";
+  const find = { text, artist, offset, sort: Object.hasOwn(ORDER, q.get("sort") || "") ? q.get("sort") : "", easy: q.get("easy") === "1" };
+  let found;
+  try {
+    found = await search(find);
+  } catch (e) {
+    // Database belum dimigrasi ke ronde 7
+    if (e.code !== "42703" && e.code !== "42883") throw e;
+    found = await searchOld(find);
+  }
+  send(res, 200, { items: found.items.map(short), total: found.total });
+}
+
+const ORDER = { judul: "lower(title), id", tempo: "bpm NULLS LAST, id" };
+const safe = (s) => s.replace(/[\\%_]/g, "\\$&");
+
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff々]/;
+
+/** Dicari yang tulisannya memuat semua kata dulu. Kalau tidak ada satu pun, baru yang ejaannya mirip. */
+async function search(find) {
+  const found = await look(find, false);
+  return found.total || !find.text ? found : look(find, true);
+}
+
+async function look({ text, artist, offset, sort, easy }, loose) {
+  const args = [];
+  const add = (x) => "$" + args.push(x);
+  const where = [];
+  let rank = "";
+  if (artist) where.push(`artist = ${add(artist)}`);
+  if (easy) where.push(`kinds <= ${EASY}`);
+  if (text) {
+    const raw = text.normalize("NFKC").toLowerCase();
+    const folded = fold(text);
+    const joined = folded.replace(/ /g, "");
+    const words = [...new Set(folded.split(" ").filter(Boolean))].slice(0, 8);
+    const has = (s) => `search LIKE ${add("%" + safe(s) + "%")}`;
+    // Satu atau dua huruf ada di hampir semua judul, jadi hanya dihitung kalau di awal kata
+    const starts = (s) => `(search LIKE ${add(safe(s) + "%")} OR search LIKE ${add("% " + safe(s) + "%")})`;
+    const any = [];
+    if (loose) {
+      any.push(words.map((w) => (w.length < 4 ? starts(w) : `word_similarity(${add(w)}, search) >= ${w.length < 6 ? 0.5 : 0.4}`)).join(" AND "));
+    } else {
+      any.push(raw.length > 2 || JAPANESE.test(raw) || !words.length ? has(raw) : starts(raw));
+      if (joined.length > 2) any.push(has(joined));
+      // Satu kana seperti の jangan melebar jadi semua kata berawalan "no"
+      if (words.length && raw.length > (JAPANESE.test(raw) ? 1 : 0)) any.push(words.map((w) => (w.length > 2 ? has(w) : starts(w))).join(" AND "));
+    }
+    where.push(any.filter(Boolean).length ? `(${any.filter(Boolean).map((x) => `(${x})`).join(" OR ")})` : "false");
+    if (!sort) {
+      rank = `(lower(title) = ${add(raw)}) DESC, (search || ' |' LIKE ${add("%| " + safe(joined || raw) + " |%")}) DESC,
+        (lower(title) LIKE ${add(safe(raw) + "%")}) DESC, word_similarity(${add(folded || raw)}, search) DESC, `;
+    }
+  }
+  const from = "FROM songs" + (where.length ? " WHERE " + where.join(" AND ") : "");
+  const rows = await sql().query(`SELECT ${LIST}, count(*) OVER ()::int AS total ${from} ORDER BY ${rank}${ORDER[sort] || "created_at DESC, id"} LIMIT ${PAGE} OFFSET ${add(offset)}`, args);
+  if (rows[0] || !offset) return { items: rows.map(({ total, ...r }) => r), total: rows[0] ? rows[0].total : 0 };
+  // Lewat dari halaman terakhir.
+  return { items: [], total: (await look({ text, artist, offset: 0, sort: "judul", easy }, loose)).total };
+}
+
+async function searchOld({ text, artist, offset, sort }) {
+  const like = "%" + safe(text) + "%";
+  const where = "(title ILIKE $1 OR artist ILIKE $1) AND ($2 = '' OR artist = $2)";
   const [items, total] = await Promise.all([
-    sql().query(`SELECT ${LIST} FROM songs WHERE title ILIKE $1 OR artist ILIKE $1 ORDER BY ${order} LIMIT ${PAGE} OFFSET $2`, [like, offset]),
-    sql().query("SELECT count(*)::int AS n FROM songs WHERE title ILIKE $1 OR artist ILIKE $1", [like])
+    sql().query(`SELECT ${LIST} FROM songs WHERE ${where} ORDER BY ${ORDER[sort] || "created_at DESC, id"} LIMIT ${PAGE} OFFSET $3`, [like, artist, offset]),
+    sql().query(`SELECT count(*)::int AS n FROM songs WHERE ${where}`, [like, artist])
   ]);
-  send(res, 200, { items, total: total[0].n });
+  return { items, total: total[0].n };
+}
+
+/** Kolom pencarian diisi terpisah, supaya lagu tetap tersimpan walau ini gagal. */
+async function reindex(id, title, artist, a) {
+  try {
+    await sql().query("UPDATE songs SET search = $2, kinds = $3 WHERE id = $1", [id, await indexText(title, artist), brief.of(a).kinds]);
+  } catch (e) { console.error("indeks gagal", e.message); }
 }
 
 async function create(req, res) {
+  limit(req, "simpan", 30);
   const body = await readJson(req, 600 * 1024);
   const title = v.text(body.title, 200, "Judul", true);
   const artist = v.text(body.artist, 200, "Artis");
@@ -74,6 +152,7 @@ async function create(req, res) {
     const won = await sql().query("SELECT id FROM songs WHERE audio_hash = $1", [hash]);
     return send(res, 200, { id: won[0].id, existing: true });
   }
+  await reindex(id, title, artist, a);
   send(res, 201, { id, edit_token: token });
 }
 

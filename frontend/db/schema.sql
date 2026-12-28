@@ -29,3 +29,13 @@ ALTER TABLE songs ADD COLUMN IF NOT EXISTS melody jsonb;
 ALTER TABLE songs ADD COLUMN IF NOT EXISTS own_lyrics jsonb;
 -- Ronde 5. Waktu lirik LRCLIB yang sudah dicocokkan dengan rekaman ini. Isinya angka saja, tanpa teks.
 ALTER TABLE songs ADD COLUMN IF NOT EXISTS lyric_timing jsonb;
+
+-- Ronde 7. Pencarian kana, romaji, dan salah ketik. Diisi saat menyimpan, yang lama lewat scripts/reindex.js.
+-- Dibatalkan dengan db/undo-7.sql. Selama kolomnya belum ada, situs memakai pencarian yang lama.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS search text;
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS kinds smallint;
+-- Supaya lagu lama tetap ketemu sebelum scripts/reindex.js selesai
+UPDATE songs SET search = lower(title || ' ' || artist) WHERE search IS NULL;
+CREATE INDEX IF NOT EXISTS songs_search_idx ON songs USING gin (search gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS songs_artist_idx ON songs (artist);

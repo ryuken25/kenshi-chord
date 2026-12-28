@@ -47,4 +47,5 @@ async function detect(file) {
     );
     console.log(id, a.key, a.bpm, a.time_sig);
   }
+  process.exit(0);
 })().catch((e) => { console.error(e.message); process.exit(1); });

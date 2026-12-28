@@ -37,11 +37,12 @@ async function readJson(req, limit) {
     let size = 0;
     for await (const c of req) {
       size += c.length;
-      if (size > limit) throw new HttpError(413, "Data terlalu besar");
-      parts.push(c);
+      // Sisanya tetap dibaca tapi dibuang, supaya pesannya sempat sampai
+      if (size <= limit) parts.push(c);
     }
+    if (size > limit) throw new HttpError(413, "Data terlalu besar");
     try { body = JSON.parse(Buffer.concat(parts).toString("utf8")); } catch (_) { throw new HttpError(400, "JSON tidak valid"); }
-  } else if (Number(req.headers["content-length"] || 0) > limit) {
+  } else if ((Number(req.headers["content-length"]) || Buffer.byteLength(JSON.stringify(body) || "")) > limit) {
     throw new HttpError(413, "Data terlalu besar");
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "JSON tidak valid");
@@ -53,7 +54,22 @@ const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 function ipHash(req) {
   const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "lokal").split(",")[0].trim();
-  return sha((process.env.IP_SALT || "") + ip).slice(0, 32);
+  // Tanpa garam rahasia, semua alamat IPv4 bisa ditebak balik dari hash-nya
+  return sha((process.env.IP_SALT || process.env.DATABASE_URL || "") + ip).slice(0, 32);
 }
 
-module.exports = { send, handler, readJson, query, sha, ipHash, HttpError };
+/**
+ * Rem untuk satu alamat. Dihitung per instance, jadi ini memperlambat satu orang yang iseng,
+ * bukan batas yang pasti untuk seluruh situs.
+ */
+const hits = new Map();
+function limit(req, name, perMinute) {
+  const now = Date.now();
+  if (hits.size > 5000) for (const [k, v] of hits) if (now > v.until) hits.delete(k);
+  const id = name + ipHash(req);
+  const h = hits.get(id);
+  if (!h || now > h.until) { hits.set(id, { n: 1, until: now + 60000 }); return; }
+  if (++h.n > perMinute) throw new HttpError(429, "Terlalu sering. Tunggu sebentar lalu coba lagi.");
+}
+
+module.exports = { limit, send, handler, readJson, query, sha, ipHash, HttpError };
