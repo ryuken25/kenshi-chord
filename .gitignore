@@ -24,7 +24,9 @@ desktop.ini
 # ---- Claude Code local config ----
 # settings.json holds per-user auth tokens (API key) and settings.local.json
 # holds local overrides. Neither should ever leave this machine.
-.claude/
+# Only the reviewed skills are shared.
+.claude/*
+!.claude/skills/
 
 # ---- Python ----
 __pycache__/
@@ -104,6 +106,7 @@ logs/
 # ---- Frontend ----
 # (no build step — keep node_modules out if you ever add one)
 node_modules/
+frontend/.local/
 frontend/vendor/
 frontend/public/
 frontend/.vercel/
