@@ -63,7 +63,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 500 1rem/1.55 var(--font); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 500 1rem/1.55 var(--font); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; overflow-x: clip; }
 main { flex: 1; min-width: 0; }
 h1, h2, h3, p, ul, ol, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
@@ -214,6 +214,8 @@ details[open] summary::before { transform: rotate(45deg); }
 
 /* ---------- Dialog, turun jadi lembar bawah di HP ---------- */
 dialog { border: 0; padding: 0; color: var(--ink); background: var(--panel); border-radius: var(--r); width: min(560px, 100vw - 2rem); max-height: min(88dvh, 780px); overscroll-behavior: contain; }
+/* Dialognya sendiri yang mendapat fokus. Di Safari tombol Tutup selalu bergaris fokus walau dibuka dengan sentuhan */
+dialog:focus-visible { outline: 0; }
 dialog::backdrop { background: #07090fc4; }
 dialog.wide { width: min(940px, 100vw - 2rem); }
 .dlg { padding: 1.1rem 1.3rem 1.4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
@@ -235,8 +237,9 @@ dialog.wide { width: min(940px, 100vw - 2rem); }
 .draw::before { opacity: .16; }
 .draw::after { clip-path: inset(0 calc(100% - 100% * var(--p, 0)) 0 0); transition: clip-path .25s linear; }
 [data-theme="dark"] .draw { filter: brightness(1.6) contrast(.9); }
-.lyr { min-width: 0; margin: 0; padding: 0; border: 0; border-top: 3px solid var(--ink); display: grid; gap: .8rem; }
-.lyr legend { float: left; width: 100%; padding: .7rem 0 0; font: 400 1.15rem/1.2 var(--big); letter-spacing: -.02em; }
+.lyr { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: .8rem; }
+/* Garisnya di legend, karena garis fieldset terpotong legend di Safari */
+.lyr legend { width: 100%; padding: .7rem 0 .8rem; border-top: 3px solid var(--ink); font: 400 1.15rem/1.2 var(--big); letter-spacing: -.02em; }
 .lyr .link { justify-self: start; }
 .lyr .sort { width: auto; }
 .big-time { font: 400 3rem/1 var(--big); font-variant-numeric: tabular-nums; }

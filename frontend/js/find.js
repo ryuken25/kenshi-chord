@@ -10,7 +10,7 @@
   const { h, clock } = ui;
 
   document.body.insertAdjacentHTML("beforeend", `
-  <dialog id="find" aria-labelledby="find-h">
+  <dialog autofocus id="find" aria-labelledby="find-h">
     <div class="dlg">
       <div class="dlg-head"><h2 id="find-h">Cari chord</h2><button class="btn btn-small" type="button" id="find-close">Tutup</button></div>
 
@@ -527,6 +527,7 @@
     const done = new Promise((resolve) => { m.rec.onstop = () => resolve(new Blob(m.parts, { type: m.rec.mimeType })); });
     if (m.rec.state !== "inactive") m.rec.stop();
     m.stream.getTracks().forEach((t) => t.stop());
+    player.session("auto");
     m.ctx.close();
     return done;
   }
@@ -537,16 +538,18 @@
     fail(""); hint("");
     const mine = turn;
     let stream;
+    player.session("play-and-record");
     try {
       // Peredam bising dimatikan, karena musik dianggap bising
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (_) { fail("Mikrofonnya belum diizinkan atau tidak ada. Kamu masih bisa memilih file lagunya."); return; }
-    if (mine !== turn || !box.open || mic) { stream.getTracks().forEach((t) => t.stop()); return; }
+    } catch (_) { player.session("auto"); fail("Mikrofonnya belum diizinkan atau tidak ada. Kamu masih bisa memilih file lagunya."); return; }
+    if (mine !== turn || !box.open || mic) { stream.getTracks().forEach((t) => t.stop()); if (!mic) player.session("auto"); return; }
     const source = v && v.source;
     const rec = new MediaRecorder(stream);
     const parts = [];
     rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     const ear = ctx.createAnalyser();
     ctx.createMediaStreamSource(stream).connect(ear);
     const wave = new Uint8Array(ear.fftSize);
