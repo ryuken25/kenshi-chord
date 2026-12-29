@@ -295,3 +295,9 @@ test("lagu tanpa penyanyi memakai cara biasa", async () => {
   await engine.runMelody(flute, plain.exec, () => {});
   assert.ok(!plain.used.includes("vocal"));
 });
+
+test("bagian tanpa vokal diisi dari seluruh suara, jeda pendek tidak", () => {
+  const sung = [[10, 1, 60], [13, 1, 62], [24, 1, 64]];
+  const whole = [[1, 1, 70], [9.5, 0.4, 71], [11.5, 1, 72], [15, 2, 73], [23.5, 1, 74], [26, 1, 75], [31, 1, 76]];
+  assert.deepEqual(engine.fillGaps(sung, whole, 33), [[1, 1, 70], [10, 1, 60], [13, 1, 62], [15, 2, 73], [24, 1, 64], [26, 1, 75], [31, 1, 76]]);
+});

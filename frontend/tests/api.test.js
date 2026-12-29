@@ -217,6 +217,8 @@ test("rem per alamat dan batas harian", async () => {
 });
 
 test("undo-7 lalu migrasi ulang mengembalikan semuanya, dan di antaranya situs tetap jalan", async () => {
+  // Bacaan kanji bisa kena batas waktu saat menyimpan kalau mesinnya sibuk, jadi lengkapi dulu
+  await reindex.run(sql());
   const before = [await find("doraifurawa"), await find("ameagari"), await find("", "&easy=1")];
   const all = (await db.query("SELECT id, title, analysis, search, kinds FROM songs WHERE artist <> 'Pabrik' ORDER BY id")).rows;
   const log = console.error;

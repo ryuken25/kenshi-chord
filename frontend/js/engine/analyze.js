@@ -232,6 +232,9 @@
   /* ====================== MELODI ====================== */
   const PITCH = { samples: 43844, hop: 256, overlap: 30, frames: 172, keys: 88, low: 21, from: 50, to: 84 };
 
+  // Jeda vokal sepanjang ini dianggap bagian instrumental, bukan tarikan napas. Dalam detik.
+  const REST = { gap: 6, edge: 0.25 };
+
   const cut = (y, at) => {
     const out = new Float32Array(PITCH.samples);
     const from = Math.max(0, at);
@@ -245,17 +248,34 @@
    * Lagu tanpa vokal, atau perangkat yang gagal memisah, memakai seluruh suara.
    */
   async function runMelody(y, exec, onStep, split = false) {
+    let sung = null;
     if (split) {
       try {
         const vocal = await runVocal(y, exec, (p) => onStep(0.8 * p));
         const heard = await listen(vocal, exec, (p) => onStep(0.8 + 0.1 * p), true);
-        if (isSung(y, vocal, heard)) return pickVoice(heard);
+        if (isSung(y, vocal, heard)) sung = pickVoice(heard);
       } catch (e) {
         console.warn("Vokal tidak bisa dipisah", e);
       }
     }
     const { notes, onsets, total } = await listen(y, exec, (p) => onStep(split ? 0.9 + 0.1 * p : p));
-    return pickMelody(notes, onsets, total);
+    const whole = pickMelody(notes, onsets, total);
+    return sung ? fillGaps(sung, whole, y.length / dsp.SR) : whole;
+  }
+
+  /** Intro, solo dan penutup tanpa vokal tetap punya melodi, diambil dari seluruh suara. */
+  function fillGaps(sung, whole, duration) {
+    const { gap, edge } = REST;
+    const ends = [...sung.map((n) => n[0]), duration];
+    let from = 0;
+    const out = [...sung];
+    ends.forEach((to, i) => {
+      const a = from ? from + edge : 0;
+      const b = i === sung.length ? to : to - edge;
+      if (to - from >= gap) out.push(...whole.filter(([at, long]) => at >= a && at + long <= b));
+      if (sung[i]) from = sung[i][0] + sung[i][1];
+    });
+    return out.sort((x, y) => x[0] - y[0]);
   }
 
   /** Peluang tiap tuts piano per frame. Untuk vokal ditambah kemiripan gelombangnya. */
@@ -662,7 +682,7 @@
     };
   }
 
-  const api = { ANALYSIS_VERSION, analyze, runMelody, runVocal, listen, pickMelody, pickVoice, isSung, motion, VOCAL, vocalSpectrum, vocalSignal, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
+  const api = { ANALYSIS_VERSION, analyze, runMelody, runVocal, listen, fillGaps, pickMelody, pickVoice, isSung, motion, VOCAL, vocalSpectrum, vocalSignal, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KCAnalyze = api;
 })(typeof self !== "undefined" ? self : globalThis);
