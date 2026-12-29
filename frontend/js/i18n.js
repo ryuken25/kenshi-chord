@@ -619,7 +619,9 @@
       b.addEventListener("click", () => change(b.dataset.lang));
     }
     btn.parentElement.addEventListener("keydown", (e) => { if (e.key === "Escape" && !list.hidden) { open(false); btn.focus(); } });
-    btn.parentElement.addEventListener("focusout", (e) => { if (!btn.parentElement.contains(e.relatedTarget)) open(false); });
+    // Tombol yang diklik di Safari tidak mendapat fokus, relatedTarget-nya null
+    btn.parentElement.addEventListener("focusout", (e) => { if (e.relatedTarget && !btn.parentElement.contains(e.relatedTarget)) open(false); });
+    document.addEventListener("pointerdown", (e) => { if (!btn.parentElement.contains(e.target)) open(false); });
   }
 
   /** Dipanggil tepat setelah isi halaman, sebelum skrip lain. */

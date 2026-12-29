@@ -196,6 +196,7 @@
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail("NotSupportedError");
       rest("asking");
       let ctx = null;
+      player.session("play-and-record");
       try {
         // Dibuat sebelum menunggu izin, karena Safari hanya mengizinkannya saat ditekan
         ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -223,6 +224,7 @@
     }
 
     function fail(name) {
+      player.session("auto");
       const text = {
         NotAllowedError: "Mikrofonnya belum diizinkan. Buka izinnya di pengaturan browser, atau ketuk senar di bawah.",
         SecurityError: "Mikrofonnya belum diizinkan. Buka izinnya di pengaturan browser, atau ketuk senar di bawah.",
@@ -236,6 +238,7 @@
 
     function stop() {
       turn++;
+      player.session("auto");
       cancelAnimationFrame(frame);
       quiet();
       if (mic) {
@@ -392,6 +395,7 @@
     async function start() {
       if (busy) return;
       busy = true;
+      player.session("playback");
       try {
         ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
         if (ctx.state !== "running") await ctx.resume();

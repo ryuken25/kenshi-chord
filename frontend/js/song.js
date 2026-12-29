@@ -1107,6 +1107,8 @@
     if (source.playing) return source.pause();
     setAdrift(false);
     chase = true;
+    // Setelah hitungan masuk sentuhannya sudah lewat, padahal Safari hanya membuka suara saat disentuh
+    if (prefs.count && !tap && source.wake) source.wake().catch(() => {});
     if (prefs.count && !tap && !(await countIn())) return;
     try { await source.play(); } catch (_) { toast("Browser menolak memutar lagunya. Tekan sekali lagi."); }
   }

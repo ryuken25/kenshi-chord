@@ -32,6 +32,12 @@
     return buf;
   }
 
+  /** Tanpa "playback", tombol senyap iPhone ikut mematikan Web Audio. Mikrofon butuh "play-and-record". */
+  function session(type) {
+    const s = navigator.audioSession;
+    if (s && !(type === "playback" && s.type === "play-and-record")) try { s.type = type; } catch (_) { /* belum didukung */ }
+  }
+
   /**
    * Lagu dimainkan ulang oleh synth dari melodi dan chord yang tersimpan.
    * Chord bersuara sesuai alat musik yang dipilih, melodinya suling, ketukannya taiko.
@@ -78,6 +84,7 @@
 
     /** Harus dipanggil dari sentuhan orangnya, kalau tidak browser menahan suaranya. */
     async wake() {
+      session("playback");
       if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         const squash = this.ctx.createDynamicsCompressor();
@@ -86,6 +93,8 @@
         this.out.gain.value = 1.3;
         this.out.connect(squash);
         this.echo = this.room();
+        // Telepon masuk atau layar terkunci menghentikan suara di iPhone, jadi lagunya ikut dijeda
+        this.ctx.onstatechange = () => { if (this.playing && this.ctx.state !== "running") this.pause(); };
       }
       if (this.ctx.state !== "running") await this.ctx.resume();
     }
@@ -333,6 +342,7 @@
 
     /** Harus dipanggil dari sentuhan orangnya. */
     async wake() {
+      session("playback");
       this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (this.ctx.state !== "running") await this.ctx.resume();
     }
@@ -439,5 +449,5 @@
     close() { try { this.p.destroy(); } catch (_) { /* belum siap */ } }
   }
 
-  window.KC.player = { SynthSource, YouTubeSource, Clicker };
+  window.KC.player = { SynthSource, YouTubeSource, Clicker, session };
 })();
