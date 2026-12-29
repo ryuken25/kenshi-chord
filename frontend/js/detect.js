@@ -17,6 +17,7 @@
   };
   // Hanya untuk perangkat yang kuat, lihat canSplit
   const VOCAL = { url: "/models/spleeter-vocals-v1.onnx", bytes: 19681024 };
+  const VOCAL_WAIT = 60000;    // tambahan tunggu paling lama, dalam milidetik
 
   class DetectError extends Error {}
 
@@ -92,8 +93,20 @@
       for (const w of this.workers) {
         if (w.busy !== null || !this.queue.length) continue;
         const job = this.queue.shift();
-        this.send(w, job.op, job.args).then(job.resolve, job.reject);
+        const from = performance.now();
+        this.send(w, job.op, job.args).then((result) => {
+          if (job.op === "vocal") this.checkPace(performance.now() - from);
+          job.resolve(result);
+        }, job.reject);
       }
+    }
+
+    /** Sisa blok vokal dibatalkan kalau perangkatnya terlalu lambat. Melodinya lalu dibaca dengan cara biasa. */
+    checkPace(ms) {
+      const left = this.queue.filter((job) => job.op === "vocal");
+      if ((left.length * ms) / this.workers.length < VOCAL_WAIT) return;
+      this.queue = this.queue.filter((job) => job.op !== "vocal");
+      left.forEach((job) => job.reject(new Error("Perangkat ini terlalu lambat")));
     }
 
     close() { this.workers.forEach((w) => w.terminate()); }
