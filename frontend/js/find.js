@@ -147,7 +147,7 @@
   });
 
   /* ================= DETEKSI ================= */
-  const PART = { model: 0.15, audio: 0.05, beat: 0.4, chord: 0.2, melody: 0.2 };
+  const PART = { model: 0.15, audio: 0.05, beat: 0.25, chord: 0.15, melody: 0.4 };
   function progress(state) {
     const pct = Math.round(100 * Object.keys(PART).reduce((s, k) => s + PART[k] * (state[k] || 0), 0));
     $("run-track").style.setProperty("--p", pct / 100);

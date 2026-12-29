@@ -242,3 +242,56 @@ test("petikan senar tidak menyimpan simpangan tetap", () => {
     assert.ok(Math.abs(mean) < 0.01, n + " " + mean);
   }
 });
+
+/* ---------- Vokal ---------- */
+const { SR } = dsp;
+const engine = require("../js/engine/analyze.js");
+
+/** Suara berharmoni. bend(t) = geseran nada dalam semiton. */
+function voice(seconds, note, bend = () => 0) {
+  const y = new Float32Array(Math.round(seconds * SR));
+  let ph = 0;
+  for (let i = 0; i < y.length; i++) {
+    ph += (2 * Math.PI * 440 * 2 ** ((note + bend(i / SR) - 69) / 12)) / SR;
+    y[i] = 0.3 * Math.sin(ph) + 0.15 * Math.sin(2 * ph) + 0.08 * Math.sin(3 * ph);
+  }
+  return y;
+}
+
+/** Model tiruan. share = bagian suara yang dianggap vokal, Basic Pitch-nya diam. */
+function fakeModels(y, share) {
+  class Tensor { constructor(type, data) { this.data = data; } }
+  const session = async (name) => (name === "vocal"
+    ? { run: async ({ x }) => ({ y: { data: x.data.map((v) => v * share) } }) }
+    : { inputNames: ["in"], run: async () => ({ "StatefulPartitionedCall:1": { data: new Float32Array(172 * 88) }, "StatefulPartitionedCall:2": { data: new Float32Array(172 * 88) } }) });
+  const used = [];
+  return { used, exec: (op, args) => { used.push(op); return engine.runOp({ y, Tensor, session }, op, args); } };
+}
+
+test("suara yang dipecah jadi blok vokal kembali utuh", async () => {
+  const y = voice(25, 60, (t) => 0.4 * Math.sin(2 * Math.PI * 5.5 * t));
+  const out = await engine.runVocal(y, fakeModels(y, 1).exec);
+  assert.equal(out.length, y.length);
+  let worst = 0;
+  for (let i = 2048; i < y.length - 2048; i++) worst = Math.max(worst, Math.abs(out[i] - y[i]));
+  assert.ok(worst < 0.02, "selisih " + worst);
+});
+
+test("melodi diambil dari vokal, termasuk suara pria yang rendah", async () => {
+  const y = voice(12, 45, (t) => 0.4 * Math.sin(2 * Math.PI * 5.5 * t));
+  const melody = await engine.runMelody(y, fakeModels(y, 1).exec, () => {}, true);
+  assert.ok(melody.length && melody.every((n) => n[2] === 45), JSON.stringify(melody));
+});
+
+test("lagu tanpa penyanyi memakai cara biasa", async () => {
+  const flute = voice(12, 72);
+  for (const share of [1, 0]) {
+    const { used, exec } = fakeModels(flute, share);
+    await engine.runMelody(flute, exec, () => {}, true);
+    const windows = Math.ceil(Math.floor(flute.length / 256) / 142);
+    assert.equal(used.filter((op) => op === "pitch").length, 2 * windows);
+  }
+  const plain = fakeModels(flute, 1);
+  await engine.runMelody(flute, plain.exec, () => {});
+  assert.ok(!plain.used.includes("vocal"));
+});

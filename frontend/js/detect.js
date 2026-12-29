@@ -15,13 +15,27 @@
     beat:  { url: "/models/beat-this-small-v1.onnx", bytes: 9500000 },
     pitch: { url: "/models/basic-pitch-v1.onnx", bytes: 230444 }
   };
+  // Hanya untuk perangkat yang kuat, lihat canSplit
+  const VOCAL = { url: "/models/spleeter-vocals-v1.onnx", bytes: 19681024 };
 
   class DetectError extends Error {}
 
+  const cores = navigator.hardwareConcurrency || 2;
+  const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+
   function poolSize() {
-    const cores = navigator.hardwareConcurrency || 2;
-    const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
     return Math.max(1, Math.min(phone ? 2 : 6, cores - 1));
+  }
+
+  /**
+   * Memisahkan vokal membuat melodinya jauh lebih tepat, tapi butuh unduhan 20 MB,
+   * memori besar dan 1 sampai 2 detik kerja per 10 detik lagu. Perangkat yang lemah,
+   * atau yang tidak memberi tahu memorinya seperti iPhone, tetap memakai cara biasa.
+   */
+  function canSplit() {
+    const ram = navigator.deviceMemory;
+    if (cores < 4 || (navigator.connection && navigator.connection.saveData)) return false;
+    return phone ? ram >= 8 : !(ram < 4);
   }
 
   /** Kumpulan worker sederhana. Pekerjaan berikutnya diambil worker yang menganggur. */
@@ -68,7 +82,7 @@
     exec(op, args) {
       return new Promise((resolve, reject) => {
         // Potongan ketukan paling lama, jadi didahulukan supaya semua worker terpakai
-        this.queue.push({ op, args, resolve, reject, rank: op === "mel" ? 0 : op === "beat" ? 1 : 2 });
+        this.queue.push({ op, args, resolve, reject, rank: op === "mel" ? 0 : op === "beat" ? 1 : op === "vocal" ? 3 : 2 });
         this.queue.sort((a, b) => a.rank - b.rank);
         this.next();
       });
@@ -108,12 +122,14 @@
   let modelCache = null;
   function loadModels(onProgress = () => {}) {
     if (modelCache) return modelCache;
-    const names = Object.keys(MODELS);
-    const total = names.reduce((n, k) => n + MODELS[k].bytes, 0);
+    const list = canSplit() ? { ...MODELS, vocal: VOCAL } : MODELS;
+    const names = Object.keys(list);
+    const total = names.reduce((n, k) => n + list[k].bytes, 0);
     let got = 0;
     const tick = (n) => { got += n; onProgress(Math.min(1, got / total)); };
-    modelCache = Promise.all(names.map((k) => fetchModel(MODELS[k], tick)))
-      .then((list) => Object.fromEntries(names.map((k, i) => [k, list[i]])))
+    // Tanpa model vokal pun deteksi tetap jalan, jadi gagal unduh di situ dibiarkan
+    modelCache = Promise.all(names.map((k) => fetchModel(list[k], tick).catch((e) => { if (k === "vocal") return null; throw e; })))
+      .then((files) => Object.fromEntries(names.map((k, i) => [k, files[i]])))
       .catch((e) => { modelCache = null; throw e; });
     return modelCache;
   }
@@ -163,7 +179,7 @@
       const exec = (op, args) => pool.exec(op, args);
       const [analysis, melody] = await Promise.all([
         window.KCAnalyze.analyze(y, exec, onProgress),
-        window.KCAnalyze.runMelody(y, exec, (p) => onProgress("melody", p))
+        window.KCAnalyze.runMelody(y, exec, (p) => onProgress("melody", p), !!models.vocal)
       ]);
       return { analysis, melody, y };
     } finally {
@@ -216,9 +232,9 @@
   async function transcribe(y, language, onProgress = () => {}, signal) {
     const audio = await to16k(y);
     const parts = cutQuiet(audio, 16000);
-    const phone = poolSize() <= 2;
+    const small = poolSize() <= 2;
     const files = {};
-    const pool = new Pool(Math.min(parts.length, phone ? 1 : 2), () => new Worker("/js/engine/lyrics-worker.js", { type: "module" }), (p) => {
+    const pool = new Pool(Math.min(parts.length, small ? 1 : 2), () => new Worker("/js/engine/lyrics-worker.js", { type: "module" }), (p) => {
       files[p.file] = p;
       const all = Object.values(files);
       const total = all.reduce((s, x) => s + x.total, 0);

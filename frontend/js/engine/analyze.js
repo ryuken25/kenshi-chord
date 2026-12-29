@@ -232,33 +232,243 @@
   /* ====================== MELODI ====================== */
   const PITCH = { samples: 43844, hop: 256, overlap: 30, frames: 172, keys: 88, low: 21, from: 50, to: 84 };
 
-  /** Nada utama lagu sebagai [[mulai, lama, nomor MIDI], ...] dalam detik. */
-  async function runMelody(y, exec, onStep) {
+  const cut = (y, at) => {
+    const out = new Float32Array(PITCH.samples);
+    const from = Math.max(0, at);
+    out.set(y.subarray(from, at + PITCH.samples), from - at);
+    return out;
+  };
+
+  /**
+   * Nada utama lagu sebagai [[mulai, lama, nomor MIDI], ...] dalam detik.
+   * Dengan `split`, vokalnya dipisah dulu dan melodinya diambil dari situ.
+   * Lagu tanpa vokal, atau perangkat yang gagal memisah, memakai seluruh suara.
+   */
+  async function runMelody(y, exec, onStep, split = false) {
+    if (split) {
+      try {
+        const vocal = await runVocal(y, exec, (p) => onStep(0.8 * p));
+        const heard = await listen(vocal, exec, (p) => onStep(0.8 + 0.1 * p), true);
+        if (isSung(y, vocal, heard)) return pickVoice(heard);
+      } catch (e) {
+        console.warn("Vokal tidak bisa dipisah", e);
+      }
+    }
+    const { notes, onsets, total } = await listen(y, exec, (p) => onStep(split ? 0.9 + 0.1 * p : p));
+    return pickMelody(notes, onsets, total);
+  }
+
+  /** Peluang tiap tuts piano per frame. Untuk vokal ditambah kemiripan gelombangnya. */
+  async function listen(y, exec, onStep, voice = false) {
     const { hop, overlap, frames, keys } = PITCH;
     const half = overlap / 2;
     const total = Math.floor(y.length / hop);
     const kept = frames - overlap;
     const notes = new Float32Array(total * keys);
     const onsets = new Float32Array(total * keys);
+    const tones = voice && new Float32Array(total * VOICE.keys);
+    const level = voice && new Float32Array(total);
+    const pitch = voice && new Float32Array(total);
     const windows = Math.ceil(total / kept);
     let done = 0;
-    await Promise.all(Array.from({ length: windows }, (_, w) => exec("pitch", { at: (w * kept - half) * hop }).then((out) => {
-      for (let i = 0; i < kept; i++) {
-        const f = w * kept + i;
-        if (f >= total) break;
-        const row = (i + half) * keys;
-        notes.set(out.note.subarray(row, row + keys), f * keys);
-        onsets.set(out.onset.subarray(row, row + keys), f * keys);
+    await Promise.all(Array.from({ length: windows }, (_, w) => {
+      const at = (w * kept - half) * hop;
+      return exec("pitch", voice ? { input: cut(y, at) } : { at }).then((out) => {
+        const copy = (to, from, n) => to.set(from.subarray(half * n, (half + Math.min(kept, total - w * kept)) * n), w * kept * n);
+        copy(notes, out.note, keys);
+        copy(onsets, out.onset, keys);
+        if (voice) { copy(tones, out.tones, VOICE.keys); copy(level, out.level, 1); copy(pitch, out.pitch, 1); }
+        onStep(++done / windows);
+      });
+    }));
+    return { notes, onsets, tones, level, pitch, total };
+  }
+
+  /* ====================== VOKAL ====================== */
+  // Spleeter memakai 44,1 kHz dan jendela 4096. Di 22,05 kHz dengan jendela 2048
+  // jarak bin dan langkah waktunya sama persis, hanya magnitudonya setengah.
+  const VOCAL = { nfft: 2048, hop: 512, frames: 512, bins: 1024, border: 32, kept: 448 };
+
+  let vocalKit = null;
+  function getVocalKit() {
+    const { nfft } = VOCAL;
+    if (!vocalKit) {
+      vocalKit = {
+        fft: new dsp.FFT(nfft),
+        win: Float64Array.from({ length: nfft }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / nfft))
+      };
+    }
+    return vocalKit;
+  }
+
+  /** Spektrum satu blok, dua frame real per FFT. re/im = [frames * bins]. */
+  function vocalSpectrum(y, first) {
+    const { nfft, hop, frames, bins } = VOCAL;
+    const { fft, win } = getVocalKit();
+    const re = new Float32Array(frames * bins);
+    const im = new Float32Array(frames * bins);
+    const a = new Float64Array(nfft);
+    const b = new Float64Array(nfft);
+    for (let f = 0; f < frames; f += 2) {
+      const at = (first + f) * hop - nfft / 2;
+      for (let i = 0; i < nfft; i++) {
+        a[i] = (y[at + i] || 0) * win[i];
+        b[i] = (y[at + hop + i] || 0) * win[i];
       }
-      onStep(++done / windows);
+      fft.transform(a, b);
+      const p = f * bins;
+      const q = p + bins;
+      for (let k = 0; k < bins; k++) {
+        const m = (nfft - k) % nfft;
+        re[p + k] = (a[k] + a[m]) / 2; im[p + k] = (b[k] - b[m]) / 2;
+        re[q + k] = (b[k] + b[m]) / 2; im[q + k] = (a[m] - a[k]) / 2;
+      }
+    }
+    return { re, im };
+  }
+
+  /** Kebalikannya, hanya untuk frame yang dipakai. Potongan antar blok tinggal dijumlahkan. */
+  function vocalSignal(re, im) {
+    const { nfft, hop, bins, border, kept } = VOCAL;
+    const { fft, win } = getVocalKit();
+    const out = new Float32Array((kept - 1) * hop + nfft);
+    const a = new Float64Array(nfft);
+    const b = new Float64Array(nfft);
+    const gain = 1 / (1.5 * nfft);    // jumlah kuadrat jendela Hann dengan langkah seperempat
+    for (let f = 0; f < kept; f += 2) {
+      const p = (border + f) * bins;
+      const q = p + bins;
+      a.fill(0); b.fill(0);
+      // FFT maju dari konjugat = invers. Isinya konj(A + iB) supaya dua frame sekaligus.
+      for (let k = 0; k < bins; k++) {
+        const ar = re[p + k], ai = im[p + k], br = re[q + k], bi = im[q + k];
+        a[k] = ar - bi; b[k] = -(ai + br);
+        if (k) { a[nfft - k] = ar + bi; b[nfft - k] = ai - br; }
+      }
+      fft.transform(a, b);
+      const at = f * hop;
+      for (let i = 0; i < nfft; i++) {
+        out[at + i] += a[i] * win[i] * gain;
+        out[at + hop + i] -= b[i] * win[i] * gain;
+      }
+    }
+    return out;
+  }
+
+  /** Suara vokal saja, sepanjang y. */
+  async function runVocal(y, exec, onStep = () => {}) {
+    const { nfft, hop, kept } = VOCAL;
+    const out = new Float32Array(y.length);
+    const blocks = Math.ceil((Math.floor(y.length / hop) + 1) / kept);
+    let done = 0;
+    await Promise.all(Array.from({ length: blocks }, (_, b) => exec("vocal", { from: b * kept }).then((part) => {
+      const at = b * kept * hop - nfft / 2;
+      for (let i = Math.max(0, -at); i < part.length && at + i < out.length; i++) out[at + i] += part[i];
+      onStep(++done / blocks);
     })));
-    return pickMelody(notes, onsets, total);
+    return out;
+  }
+
+  // Jangkauan D2 sampai C6: suara pria yang rendah ikut, tidak seperti di pickMelody
+  const VOICE = { from: 38, to: 84, keys: 47, size: 512, clear: 0.5 };
+
+  /**
+   * Seberapa mirip suara dengan dirinya sendiri yang digeser satu gelombang, per semiton,
+   * untuk semua frame di satu jendela Basic Pitch. Ini hanya bisa dipercaya untuk satu suara.
+   */
+  function voiceTones(input) {
+    const { frames, hop } = PITCH;
+    const { from, keys, size } = VOICE;
+    const rate = dsp.SR / 2;
+    const x = new Float32Array(input.length >> 1);
+    for (let i = 0; i < x.length; i++) x[i] = (input[2 * i] + input[2 * i + 1]) / 2;
+    const lag = Float64Array.from({ length: keys * 4 }, (_, j) => rate / (440 * 2 ** ((from - 69 + (j - 1.5) / 4) / 12)));
+    const far = Math.ceil(lag[0]) + 1;
+    const near = new Float32Array(far + 1);
+    const tones = new Float32Array(frames * keys);
+    const level = new Float32Array(frames);
+    const pitch = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) {
+      const at = f * (hop / 2) - ((size + far) >> 1);
+      if (at < 0 || at + size + far >= x.length) continue;
+      let still = 0;
+      for (let i = at; i < at + size; i++) still += x[i] * x[i];
+      level[f] = Math.sqrt(still / size);
+      if (level[f] < 1e-4) continue;
+      let moved = still;
+      for (let k = 0; k <= far; k++) {
+        let sum = 0;
+        for (let i = at; i < at + size; i++) sum += x[i] * x[i + k];
+        near[k] = (2 * sum) / (still + moved + 1e-9);
+        moved += x[at + size + k] ** 2 - x[at + k] ** 2;
+      }
+      for (let j = 0; j < lag.length; j++) {
+        const k = Math.floor(lag[j]);
+        const v = near[k] + (near[k + 1] - near[k]) * (lag[j] - k);
+        const to = f * keys + (j >> 2);
+        if (v > tones[to]) tones[to] = v;
+      }
+      pitch[f] = finePitch(near, Math.floor(lag[lag.length - 1]), far, rate);
+    }
+    return { tones, level, pitch };
+  }
+
+  /** Nomor MIDI pecahan dari puncak pertama yang hampir setinggi puncak tertinggi, 0 kalau tidak jelas. */
+  function finePitch(near, lo, hi, rate) {
+    let max = 0.8;
+    const peak = (k) => near[k] >= near[k - 1] && near[k] >= near[k + 1];
+    for (let k = lo; k < hi; k++) if (near[k] > max && peak(k)) max = near[k];
+    for (let k = lo; k < hi; k++) {
+      if (near[k] < Math.max(0.8, max * 0.92) || !peak(k)) continue;
+      const bend = near[k - 1] - 2 * near[k] + near[k + 1];
+      return 69 + 12 * Math.log2(rate / (k + (bend ? (0.5 * (near[k - 1] - near[k + 1])) / bend : 0)) / 440);
+    }
+    return 0;
+  }
+
+  /** Melodi dari vokal yang sudah dipisah. */
+  function pickVoice({ notes, onsets, tones, level, total }) {
+    const { from, keys: n, clear } = VOICE;
+    const quiet = 0.05 * loudest(level);
+    return track(onsets, total, from, n, 0.4, (f, k) => (level[f] < quiet ? -0.5
+      : 0.5 * notes[f * PITCH.keys + from - PITCH.low + k] + Math.max(0, tones[f * n + k] - clear) / (1 - clear)));
+  }
+
+  /**
+   * Benar ada yang bernyanyi? Pada lagu instrumental, suling atau gitar kadang ikut
+   * terbawa. Bedanya, nada suara manusia selalu bergerak, nada alat musik diam.
+   */
+  function isSung(y, vocal, { level, pitch }) {
+    let all = 0, left = 0;
+    for (let i = 0; i < y.length; i++) { all += y[i] * y[i]; left += vocal[i] * vocal[i]; }
+    if (left < 0.02 * all) return false;
+    return motion(level, pitch) > 0.11;
+  }
+
+  /** Gerak nada dalam 35 milidetik, dalam semiton, kuartil atas. */
+  function motion(level, pitch) {
+    const quiet = 0.3 * loudest(level);
+    const moves = [];
+    for (let f = 3; f < pitch.length; f++) {
+      const step = Math.abs(pitch[f] - pitch[f - 3]);
+      if (pitch[f] && pitch[f - 3] && level[f] > quiet && step < 1) moves.push(step);
+    }
+    return moves.length < 50 ? 0 : Float32Array.from(moves).sort()[Math.floor(moves.length * 0.75)];
+  }
+
+  const loudest = (level) => Float32Array.from(level).sort()[Math.floor(level.length * 0.95)] || 0;
+
+  /** Melodi dari seluruh suara. */
+  function pickMelody(notes, onsets, total) {
+    const { keys, low, from, to } = PITCH;
+    const n = to - from + 1;
+    // Melodi biasanya suara yang paling atas, jadi nada tinggi sedikit diutamakan
+    return track(onsets, total, from, n, 0.3, (f, k) => notes[f * keys + from - low + k] * (0.6 + 1.8 * (k / n)));
   }
 
   /** Satu jalur nada lewat Viterbi. Keadaan terakhir berarti sedang tidak ada melodi. */
-  function pickMelody(notes, onsets, total) {
-    const { keys, low, from, to, hop } = PITCH;
-    const n = to - from + 1;
+  function track(onsets, total, from, n, silence, gain) {
+    const { keys, low, hop } = PITCH;
     const rest = n;
     const at = (f, k) => f * keys + from - low + k;
     let score = new Float32Array(n + 1);
@@ -271,13 +481,7 @@
         const stay = score[k];
         const jump = score[best] - (k === rest || best === rest ? 1.25 : 2.5);
         back[f * (n + 1) + k] = stay >= jump ? k : best;
-        let gain = 0.3;
-        if (k !== rest) {
-          // Melodi biasanya suara yang paling atas, jadi nada tinggi sedikit diutamakan
-          const p = notes[at(f, k)];
-          gain = p * (0.6 + 1.8 * (k / n));
-        }
-        next[k] = Math.max(stay, jump) + gain;
+        next[k] = Math.max(stay, jump) + (k === rest ? silence : gain(f, k));
       }
       score = next;
     }
@@ -315,13 +519,26 @@
       const out = await s.run({ spect: new ctx.Tensor("float32", args.input, [1, BEAT.chunk, dsp.MEL.mels]) });
       return { beat: Float32Array.from(out.beat.data), down: Float32Array.from(out.downbeat.data) };
     }
+    if (op === "vocal") {
+      const { frames, bins, border } = VOCAL;
+      const size = frames * bins;
+      const { re, im } = vocalSpectrum(ctx.y, args.from - border);
+      const x = new Float32Array(2 * size);
+      for (let i = 0; i < size; i++) x[i] = x[size + i] = 2 * Math.hypot(re[i], im[i]);
+      const dims = [2, 1, frames, bins];
+      const v = (await (await ctx.session("vocal")).run({ x: new ctx.Tensor("float32", x, dims) })).y.data;
+      for (let i = 0; i < size; i++) {
+        const mask = Math.min(1, v[i] / (x[i] + 1e-10));
+        re[i] *= mask;
+        im[i] *= mask;
+      }
+      return vocalSignal(re, im);
+    }
     if (op === "pitch") {
       const s = await ctx.session("pitch");
-      const input = new Float32Array(PITCH.samples);
-      const from = Math.max(0, args.at);
-      input.set(ctx.y.subarray(from, args.at + PITCH.samples), from - args.at);
+      const input = args.input || cut(ctx.y, args.at);
       const out = await s.run({ [s.inputNames[0]]: new ctx.Tensor("float32", input, [1, PITCH.samples, 1]) });
-      return { note: Float32Array.from(out["StatefulPartitionedCall:1"].data), onset: Float32Array.from(out["StatefulPartitionedCall:2"].data) };
+      return { note: Float32Array.from(out["StatefulPartitionedCall:1"].data), onset: Float32Array.from(out["StatefulPartitionedCall:2"].data), ...(args.input && voiceTones(input)) };
     }
     if (op === "chord") {
       const s = await ctx.session("chord");
@@ -445,7 +662,7 @@
     };
   }
 
-  const api = { ANALYSIS_VERSION, analyze, runMelody, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
+  const api = { ANALYSIS_VERSION, analyze, runMelody, runVocal, listen, pickMelody, pickVoice, isSung, motion, VOCAL, vocalSpectrum, vocalSignal, runOp, buildGrid, pickBeats, decodeChords, detectKey, chordName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KCAnalyze = api;
 })(typeof self !== "undefined" ? self : globalThis);
