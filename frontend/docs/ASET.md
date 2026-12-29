@@ -49,7 +49,7 @@ Teks OFL disalin 28 Desember 2026 dari repo resmi `google/fonts`, folder `ofl/de
 
 ## Model
 
-Tiga model ONNX ada di `models/`. Asal dan lisensinya di `models/README.md`.
+Empat model ONNX ada di `models/`, termasuk pemisah vokal Spleeter dari Deezer (MIT, 20 MB, hanya diunduh perangkat yang kuat). Asal dan lisensinya di `models/README.md`.
 
 ## Suara
 
